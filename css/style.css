@@ -864,30 +864,62 @@ body.sidebar-open {
   animation-delay: -7s;
 }
 
-.nairouz-watermark-wrap {
+.nairouz-ring-wrap {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   user-select: none;
-  opacity: 0.08;
 }
 
-.nairouz-watermark-en {
-  font-size: clamp(4rem, 15vw, 11rem);
+.nairouz-ring-svg {
+  width: min(86vw, 760px);
+  height: min(86vw, 760px);
+  animation: nairouz-spin 32s linear infinite;
+}
+
+.nairouz-ring-text {
+  font-family: 'Tajawal', 'Segoe UI', cursive, sans-serif;
+  font-size: 62px;
   font-weight: 900;
-  letter-spacing: 0.18em;
-  color: #db2777;
-  line-height: 1;
+  letter-spacing: 2px;
 }
 
-.nairouz-watermark-ar {
-  font-size: clamp(2.5rem, 9vw, 6rem);
-  font-weight: 800;
-  color: #f97316;
-  margin-top: -0.2em;
+@keyframes nairouz-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nairouz-wave {
+  position: absolute;
+  width: min(45vw, 340px);
+  height: auto;
+  animation: nairouz-wave-float 8s ease-in-out infinite;
+}
+
+.nairouz-wave-tl {
+  top: -10px;
+  left: -20px;
+}
+
+.nairouz-wave-br {
+  bottom: -10px;
+  right: -20px;
+  animation-delay: -4s;
+}
+
+@keyframes nairouz-wave-float {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(8px, -8px) scale(1.03);
+  }
 }
 
 .nairouz-sparkle {
