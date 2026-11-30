@@ -89,20 +89,27 @@ const App = {
           }
         }
 
+        const loginStartTime = Date.now();
         const result = await Auth.login(email, password);
         btn.disabled = false;
 
         if (result.success) {
-          if (loadingText) {
-            loadingText.className = 'mt-3 mb-0 fw-bold small text-success';
-            loadingText.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> تم تسجيل الدخول بنجاح!';
-          }
+          const elapsed = Date.now() - loginStartTime;
+          const minLoadingDuration = 2000;
+          const remainingDelay = Math.max(0, minLoadingDuration - elapsed);
+
           setTimeout(() => {
-            if (loadingState) loadingState.style.display = 'none';
-            loginForm.style.display = 'block';
-            App.handleAuthStateChange(result.user);
-            App.navigateTo('dashboard');
-          }, 800);
+            if (loadingText) {
+              loadingText.className = 'mt-3 mb-0 fw-bold small text-success';
+              loadingText.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> تم تسجيل الدخول بنجاح!';
+            }
+            setTimeout(() => {
+              if (loadingState) loadingState.style.display = 'none';
+              loginForm.style.display = 'block';
+              App.handleAuthStateChange(result.user);
+              App.navigateTo('dashboard');
+            }, 1000);
+          }, remainingDelay);
         } else {
           if (loadingState) loadingState.style.display = 'none';
           loginForm.style.display = 'block';
