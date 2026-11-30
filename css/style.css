@@ -979,3 +979,24 @@ body.sidebar-open {
     padding: 0.45rem 1rem;
   }
 }
+
+.nairouz-sparkle-4 {
+  bottom: 22%;
+  left: 12%;
+  font-size: 1.8rem;
+  animation-delay: -1.5s;
+}
+
+.nairouz-sparkle-5 {
+  top: 52%;
+  right: 8%;
+  font-size: 1.5rem;
+  animation-delay: -3.5s;
+}
+
+.nairouz-sparkle-6 {
+  top: 12%;
+  right: 28%;
+  font-size: 1.4rem;
+  animation-delay: -6s;
+}
