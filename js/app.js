@@ -75,19 +75,37 @@ const App = {
         const password = document.getElementById('login-password').value;
         const btn = document.getElementById('login-btn');
         const errEl = document.getElementById('login-error-msg');
+        const loadingState = document.getElementById('login-loading-state');
+        const loadingText = document.getElementById('login-loading-text');
 
         btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> جارِ الدخول...';
-        if (errEl) errEl.style.display = 'none';
+        if (errEl) errEl.style.setProperty('display', 'none', 'important');
+        if (loadingState) {
+          loginForm.style.display = 'none';
+          loadingState.style.display = 'block';
+          if (loadingText) {
+            loadingText.className = 'mt-3 mb-0 fw-bold small text-muted';
+            loadingText.textContent = 'جارٍ التحقق من البيانات...';
+          }
+        }
 
         const result = await Auth.login(email, password);
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-box-arrow-in-left me-1"></i> تسجيل الدخول';
 
         if (result.success) {
-          App.handleAuthStateChange(result.user);
-          App.navigateTo('dashboard');
+          if (loadingText) {
+            loadingText.className = 'mt-3 mb-0 fw-bold small text-success';
+            loadingText.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> تم تسجيل الدخول بنجاح!';
+          }
+          setTimeout(() => {
+            if (loadingState) loadingState.style.display = 'none';
+            loginForm.style.display = 'block';
+            App.handleAuthStateChange(result.user);
+            App.navigateTo('dashboard');
+          }, 800);
         } else {
+          if (loadingState) loadingState.style.display = 'none';
+          loginForm.style.display = 'block';
           if (errEl) {
             const errText = document.getElementById('login-error-text');
             if (errText) {

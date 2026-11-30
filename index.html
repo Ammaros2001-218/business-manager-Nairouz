@@ -40,6 +40,26 @@
         <button type="button" class="btn-close btn-close-sm" style="font-size: 0.75rem;" onclick="document.getElementById('login-error-msg').style.setProperty('display', 'none', 'important')"></button>
       </div>
 
+      <div id="login-loading-state" class="py-4" style="display: none;">
+        <!-- From Uiverse.io by TemRevil - https://uiverse.io/TemRevil/little-duck-0 -->
+        <!-- MIT License, Copyright (c) TemRevil (Tem Revil) -->
+        <div class="uiverse-loading">
+          <div class="uiverse-loading-wide">
+            <div class="uiverse-l1 uiverse-color"></div>
+            <div class="uiverse-l2 uiverse-color"></div>
+            <div class="uiverse-e1 uiverse-color uiverse-animation-effect-light"></div>
+            <div class="uiverse-e2 uiverse-color uiverse-animation-effect-light-d"></div>
+            <div class="uiverse-e3 uiverse-animation-effect-rot">X</div>
+            <div class="uiverse-e4 uiverse-color uiverse-animation-effect-light"></div>
+            <div class="uiverse-e5 uiverse-color uiverse-animation-effect-light-d"></div>
+            <div class="uiverse-e6 uiverse-animation-effect-scale">*</div>
+            <div class="uiverse-e7 uiverse-color"></div>
+            <div class="uiverse-e8 uiverse-color"></div>
+          </div>
+        </div>
+        <p id="login-loading-text" class="mt-3 mb-0 fw-bold small text-muted">جارٍ التحقق من البيانات...</p>
+      </div>
+
       <form id="login-form" autocomplete="on">
         <div class="mb-3 text-start">
           <label class="form-label text-xs fw-bold text-muted" for="login-email">البريد الإلكتروني</label>
