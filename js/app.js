@@ -667,3 +667,60 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.App = App;
+
+
+// ==========================================
+// تثبيت التطبيق كـ PWA (Android & iOS)
+// ==========================================
+(() => {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('SW registration failed:', err);
+      });
+    });
+  }
+
+  let deferredPrompt = null;
+  const installBtn = document.getElementById('pwa-install-btn');
+  if (!installBtn) return;
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+
+  if (!isStandalone && isIOS) {
+    installBtn.style.display = 'inline-flex';
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!isStandalone) {
+      installBtn.style.display = 'inline-flex';
+    }
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    installBtn.style.display = 'none';
+  });
+
+  installBtn.addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        installBtn.style.display = 'none';
+      }
+      deferredPrompt = null;
+    } else if (isIOS) {
+      const iosModalEl = document.getElementById('ios-pwa-modal');
+      if (iosModalEl && window.bootstrap) {
+        const modal = new bootstrap.Modal(iosModalEl);
+        modal.show();
+      } else {
+        alert('لتثبيت التطبيق على iOS: اضغط على زر المشاركة (Share) ثم اختر "إضافة إلى الشاشة الرئيسية" (Add to Home Screen).');
+      }
+    }
+  });
+})();

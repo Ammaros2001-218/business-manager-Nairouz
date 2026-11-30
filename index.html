@@ -2,8 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Business Manager — إدارة البزنس والمبيعات والأرباح</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Nairouz Business Manager — إدارة البزنس والمبيعات والأرباح</title>
+
+  <!-- PWA Manifest & iOS Meta Tags -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#ec4899">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Nairouz">
   
   <!-- خط تجوال العربي الأنيق Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,6 +32,26 @@
   <!-- 1. شاشة تسجيل الدخول الشخصية (Auth Screen) -->
   <!-- ========================================== -->
   <div id="auth-wrapper">
+    <!-- زر تثبيت التطبيق PWA في الأعلى -->
+    <button type="button" id="pwa-install-btn" class="pwa-install-top-btn" style="display: none;">
+      <i class="bi bi-download"></i>
+      <span>تثبيت التطبيق (PWA)</span>
+    </button>
+
+    <!-- خلفية Nairouz المزخرفة -->
+    <div class="nairouz-bg-decor" aria-hidden="true">
+      <div class="nairouz-orb nairouz-orb-1"></div>
+      <div class="nairouz-orb nairouz-orb-2"></div>
+      <div class="nairouz-orb nairouz-orb-3"></div>
+      <div class="nairouz-watermark-wrap">
+        <span class="nairouz-watermark-en">NAIROUZ</span>
+        <span class="nairouz-watermark-ar">نيروز</span>
+      </div>
+      <i class="bi bi-gem nairouz-sparkle nairouz-sparkle-1"></i>
+      <i class="bi bi-stars nairouz-sparkle nairouz-sparkle-2"></i>
+      <i class="bi bi-gem nairouz-sparkle nairouz-sparkle-3"></i>
+    </div>
+
     <div class="login-glass-card text-center">
       <div class="brand-icon-circle mb-3">
         <i class="bi bi-gem"></i>
@@ -92,6 +119,28 @@
           <i class="bi bi-box-arrow-in-left me-1"></i> تسجيل الدخول
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- نافذة إرشادات تثبيت التطبيق على iOS -->
+  <div class="modal fade" id="ios-pwa-modal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 rounded-4 shadow-lg">
+        <div class="modal-header border-0 pb-0">
+          <h6 class="modal-title fw-bold" style="color: var(--primary-pink);">
+            <i class="bi bi-phone me-1"></i> تثبيت تطبيق Nairouz على الآيفون / الآيباد
+          </h6>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+        </div>
+        <div class="modal-body text-end small">
+          <p class="text-muted mb-2">لتثبيت النظام كتطبيق على جهازك (iOS):</p>
+          <ol class="ps-3 mb-0 d-flex flex-column gap-2">
+            <li>اضغط على زر <strong>المشاركة (Share)</strong> <i class="bi bi-box-arrow-up text-primary"></i> في شريط المتصفح.</li>
+            <li>مرر للأسفل واختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong> <i class="bi bi-plus-square text-primary"></i>.</li>
+            <li>اضغط على <strong>إضافة (Add)</strong> في الزاوية العلوية.</li>
+          </ol>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -774,3 +774,176 @@ body.sidebar-open {
     width: 0px;
   }
 }
+
+
+/* ==========================================
+   خلفية Nairouz المزخرفة وزر PWA والتجاوب
+   ========================================== */
+#auth-wrapper {
+  position: relative;
+  overflow: hidden;
+  min-height: 100dvh;
+  padding: 4.5rem 1rem 2rem;
+}
+
+.login-glass-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 430px;
+}
+
+.pwa-install-top-btn {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1.15rem;
+  border: 1px solid rgba(236, 72, 153, 0.28);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--primary-pink, #ec4899);
+  font-weight: 700;
+  font-size: 0.85rem;
+  box-shadow: 0 6px 20px rgba(236, 72, 153, 0.14);
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.pwa-install-top-btn:hover {
+  transform: translateX(-50%) translateY(-2px);
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(236, 72, 153, 0.22);
+}
+
+.nairouz-bg-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.nairouz-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  opacity: 0.55;
+  animation: nairouz-float 10s ease-in-out infinite;
+}
+
+.nairouz-orb-1 {
+  width: 340px;
+  height: 340px;
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.45), rgba(251, 207, 232, 0.1));
+  top: -80px;
+  right: -60px;
+}
+
+.nairouz-orb-2 {
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle, rgba(253, 186, 116, 0.4), rgba(254, 215, 170, 0.1));
+  bottom: -70px;
+  left: -50px;
+  animation-delay: -4s;
+}
+
+.nairouz-orb-3 {
+  width: 220px;
+  height: 220px;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.25), transparent 70%);
+  top: 45%;
+  left: 10%;
+  animation-delay: -7s;
+}
+
+.nairouz-watermark-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  opacity: 0.08;
+}
+
+.nairouz-watermark-en {
+  font-size: clamp(4rem, 15vw, 11rem);
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: #db2777;
+  line-height: 1;
+}
+
+.nairouz-watermark-ar {
+  font-size: clamp(2.5rem, 9vw, 6rem);
+  font-weight: 800;
+  color: #f97316;
+  margin-top: -0.2em;
+}
+
+.nairouz-sparkle {
+  position: absolute;
+  color: rgba(236, 72, 153, 0.22);
+  font-size: 1.6rem;
+  animation: nairouz-float 7s ease-in-out infinite;
+}
+
+.nairouz-sparkle-1 {
+  top: 18%;
+  left: 14%;
+}
+
+.nairouz-sparkle-2 {
+  top: 24%;
+  right: 16%;
+  font-size: 2rem;
+  animation-delay: -2.5s;
+}
+
+.nairouz-sparkle-3 {
+  bottom: 16%;
+  right: 18%;
+  animation-delay: -5s;
+}
+
+@keyframes nairouz-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-14px) scale(1.04);
+  }
+}
+
+/* تجاوب الهاتف والآيباد */
+@media (max-width: 991.98px) {
+  #auth-wrapper {
+    padding: 4.5rem 1.25rem 2rem;
+  }
+  .login-glass-card {
+    max-width: 460px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #auth-wrapper {
+    padding: 4.25rem 0.9rem 1.5rem;
+  }
+  .login-glass-card {
+    padding: 1.75rem 1.25rem !important;
+    border-radius: 1.25rem !important;
+  }
+  .pwa-install-top-btn {
+    font-size: 0.8rem;
+    padding: 0.45rem 1rem;
+  }
+}
