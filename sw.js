@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nairouz-bm-v2';
+const CACHE_NAME = 'nairouz-bm-v3';
 const APP_SHELL = [
   './',
   './index.html',
