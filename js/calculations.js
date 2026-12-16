@@ -135,7 +135,7 @@ const Calculations = {
   /**
    * حساب ملخص منتج واحد داخل البزنس
    */
-  calculateProductSummary(product, productSales = [], productExpenses = []) {
+  calculateProductSummary(product, productSales = [], productExpenses = [], includedAdCostOverride = null) {
     const totalUnits = parseInt(product.totalUnits, 10) || 0;
     const unitCost = parseFloat(product.unitCost) || 0;
     const totalCostLYD = parseFloat(product.totalCostLYD) || (unitCost * totalUnits);
@@ -160,18 +160,23 @@ const Calculations = {
     const remainingStockValue = Number((remainingUnits * unitCost).toFixed(2));
     const totalReceivable = Math.max(0, totalSalesRevenue - totalCollectedSales);
 
-    let generalExpensesTotal = 0;
+    let nonAdGeneralExpensesTotal = 0;
     let adExpensesTotal = 0;
     productExpenses.forEach(exp => {
       const amt = parseFloat(exp.amount) || 0;
       const rate = parseFloat(exp.exchangeRate) || 1;
       const amtLYD = exp.currency === 'USD' ? amt * rate : amt;
-      generalExpensesTotal += amtLYD;
       if (exp.category === 'ads' || exp.type === 'ads') {
         adExpensesTotal += amtLYD;
+      } else {
+        nonAdGeneralExpensesTotal += amtLYD;
       }
     });
 
+    const effectiveAdCost = includedAdCostOverride !== null
+      ? Math.max(parseFloat(includedAdCostOverride) || 0, adExpensesTotal)
+      : adExpensesTotal;
+    const generalExpensesTotal = nonAdGeneralExpensesTotal + effectiveAdCost;
     const totalExpenses = generalExpensesTotal + totalSalesExpenses;
     const netProfitOrLoss = totalSalesRevenue - totalSalesCogs - totalExpenses;
     const profitMarginPercentage = totalSalesRevenue > 0
@@ -236,9 +241,24 @@ const Calculations = {
       }
     });
 
-    const productSummaries = products.map(p =>
-      this.calculateProductSummary(p, salesByProduct[p.id] || [], expensesByProduct[p.id] || [])
-    );
+    const adShareMode = business.adShareMode === 'separate' && products.length > 1 ? 'separate' : 'shared';
+    const totalAdBudget = business.enableAds
+      ? (adShareMode === 'separate'
+          ? products.reduce((sum, p) => sum + (parseFloat(p.adCost) || 0), 0)
+          : (parseFloat(business.adCost !== undefined ? business.adCost : business.adBudget) || 0))
+      : 0;
+
+    const productSummaries = products.map(p => {
+      let prodAdOverride = null;
+      if (business.enableAds) {
+        if (adShareMode === 'separate') {
+          prodAdOverride = parseFloat(p.adCost) || 0;
+        } else if (products.length === 1) {
+          prodAdOverride = totalAdBudget;
+        }
+      }
+      return this.calculateProductSummary(p, salesByProduct[p.id] || [], expensesByProduct[p.id] || [], prodAdOverride);
+    });
 
     const totalUnits = productSummaries.reduce((sum, p) => sum + p.totalUnits, 0);
     const soldUnits = productSummaries.reduce((sum, p) => sum + p.soldUnits, 0);
@@ -263,8 +283,8 @@ const Calculations = {
 
     const totalReceivable = Math.max(0, totalSalesRevenue - totalCollectedSales);
 
-    // حساب المصروفات العامة (إعلانات، تغليف، شحن، أخرى...)
-    let generalExpensesTotal = 0;
+    // حساب المصروفات العامة (إعلانات، تغليف، شحن، أخرى...) مع تضمين تكلفة الإعلان الممول إلزامياً
+    let nonAdGeneralExpensesTotal = 0;
     let adExpensesTotal = 0;
 
     expenses.forEach(exp => {
@@ -272,12 +292,17 @@ const Calculations = {
       const rate = parseFloat(exp.exchangeRate) || 1;
       const amtLYD = exp.currency === 'USD' ? amt * rate : amt;
 
-      generalExpensesTotal += amtLYD;
       if (exp.category === 'ads' || exp.type === 'ads') {
         adExpensesTotal += amtLYD;
+      } else {
+        nonAdGeneralExpensesTotal += amtLYD;
       }
     });
 
+    const includedAdCost = business.enableAds
+      ? Math.max(totalAdBudget, adExpensesTotal)
+      : adExpensesTotal;
+    const generalExpensesTotal = nonAdGeneralExpensesTotal + includedAdCost;
     const totalExpenses = generalExpensesTotal + totalSalesExpenses;
     const netProfitOrLoss = totalSalesRevenue - totalSalesCogs - totalExpenses;
 
@@ -285,13 +310,6 @@ const Calculations = {
     if (totalSalesRevenue > 0) {
       profitMarginPercentage = Number(((netProfitOrLoss / totalSalesRevenue) * 100).toFixed(2));
     }
-
-    const adShareMode = business.adShareMode === 'separate' && products.length > 1 ? 'separate' : 'shared';
-    const totalAdBudget = business.enableAds
-      ? (adShareMode === 'separate'
-          ? productSummaries.reduce((sum, p) => sum + p.adCost, 0)
-          : (parseFloat(business.adCost !== undefined ? business.adCost : business.adBudget) || 0))
-      : 0;
 
     return {
       totalUnits,
