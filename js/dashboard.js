@@ -66,10 +66,10 @@ const Dashboard = {
     this.renderPerformanceChart(businesses, sales, expenses);
 
     // 2. مخطط توزيع المصروفات
-    this.renderExpenseBreakdownChart(expenses);
+    this.renderExpenseBreakdownChart(businesses, sales, expenses);
 
     // 3. مقارنة المبيعات بالمصروفات
-    this.renderComparisonChart(sales, expenses);
+    this.renderComparisonChart(businesses, sales, expenses);
   },
 
   renderPerformanceChart(businesses, sales, expenses) {
@@ -146,7 +146,7 @@ const Dashboard = {
     });
   },
 
-  renderExpenseBreakdownChart(expenses) {
+  renderExpenseBreakdownChart(businesses = [], sales = [], expenses = []) {
     const canvas = document.getElementById('chart-expenses');
     if (!canvas) return;
 
@@ -173,6 +173,19 @@ const Dashboard = {
         categories[cat].total += amtLYD;
       } else {
         categories.other.total += amtLYD;
+      }
+    });
+
+    // تضمين قيمة الإعلان الممول المحددة في البزنسات ومصاريف البيع المباشرة
+    businesses.forEach(biz => {
+      const bizSales = sales.filter(s => s.businessId === biz.id);
+      const bizExp = expenses.filter(e => e.businessId === biz.id);
+      const summary = Calculations.calculateBusinessSummary(biz, bizSales, bizExp);
+      if (biz.enableAds && summary.totalAdBudget > summary.adExpensesTotal) {
+        categories.ads.total += (summary.totalAdBudget - summary.adExpensesTotal);
+      }
+      if (summary.totalSalesExpenses > 0) {
+        categories.other.total += summary.totalSalesExpenses;
       }
     });
 
@@ -207,7 +220,7 @@ const Dashboard = {
     });
   },
 
-  renderComparisonChart(sales, expenses) {
+  renderComparisonChart(businesses = [], sales = [], expenses = []) {
     const canvas = document.getElementById('chart-comparison');
     if (!canvas) return;
 
@@ -215,22 +228,10 @@ const Dashboard = {
       this.charts.comparison.destroy();
     }
 
-    // تجميع شهري مبسط لآخر 5 أشهر
-    const months = ['أكتوبر', 'نوفمبر', 'ديسمبر', 'يناير', 'فبراير', 'مارس'];
     const ctx = canvas.getContext('2d');
-
-    let totalSalesVal = sales.reduce((sum, s) => {
-      const q = parseInt(s.quantity, 10) || 0;
-      const p = parseFloat(s.unitPrice) || 0;
-      const d = parseFloat(s.discount) || 0;
-      return sum + Math.max(0, (q * p) - d);
-    }, 0);
-
-    let totalExpVal = expenses.reduce((sum, e) => {
-      const amt = parseFloat(e.amount) || 0;
-      const rate = parseFloat(e.exchangeRate) || 1;
-      return sum + (e.currency === 'USD' ? amt * rate : amt);
-    }, 0);
+    const overview = Calculations.calculateDashboardOverview(businesses, sales, expenses);
+    const totalSalesVal = overview.totalSalesRevenue;
+    const totalExpVal = overview.totalExpenses;
 
     this.charts.comparison = new Chart(ctx, {
       type: 'line',
