@@ -74,8 +74,10 @@ const Businesses = {
 
       const filtered = activeList.filter(b => {
         if (!searchTerm) return true;
+        const prodMatch = Array.isArray(b.products) && b.products.some(p => p.name && p.name.toLowerCase().includes(searchTerm));
         return (b.name && b.name.toLowerCase().includes(searchTerm)) ||
-               (b.productName && b.productName.toLowerCase().includes(searchTerm));
+               (b.productName && b.productName.toLowerCase().includes(searchTerm)) ||
+               prodMatch;
       });
 
       if (filtered.length === 0) {
@@ -107,17 +109,24 @@ const Businesses = {
         const profitClass = summary.isProfit ? 'text-profit' : 'text-loss';
         const profitIcon = summary.isProfit ? 'bi-graph-up-arrow' : 'bi-graph-down-arrow';
 
+        const productsList = Calculations.getBusinessProducts(biz);
+        const productNamesText = productsList.map(p => p.name).join(' • ') || (biz.productName || 'منتج');
+        const multiProductBadge = productsList.length > 1
+          ? `<span class="badge bg-purple text-white me-1"><i class="bi bi-boxes me-1"></i>${productsList.length} منتجات</span>`
+          : '';
+
         return `
           <div class="col-md-6 col-lg-4 mb-4">
             <div class="card business-card h-100 border-0 shadow-sm rounded-4 overflow-hidden position-relative">
               <div class="card-img-wrapper position-relative">
                 <img src="${imgSrc}" class="card-img-top object-fit-cover" style="height: 190px;" alt="${biz.name}">
-                <div class="position-absolute top-0 end-0 p-3">
+                <div class="position-absolute top-0 end-0 p-3 d-flex gap-1 flex-wrap">
+                  ${multiProductBadge}
                   ${locationBadge}
                 </div>
                 <div class="position-absolute bottom-0 start-0 w-100 p-3 bg-gradient-dark text-white">
                   <h5 class="card-title fw-bold mb-0">${biz.name}</h5>
-                  <small class="text-white-50"><i class="bi bi-box-seam me-1"></i>${biz.productName || 'منتج'}</small>
+                  <small class="text-white-50 d-block text-truncate"><i class="bi bi-box-seam me-1"></i>${productNamesText}</small>
                 </div>
               </div>
 
@@ -183,15 +192,20 @@ const Businesses = {
     const expenses = await Database.getAllExpenses(businessId);
     const summary = Calculations.calculateBusinessSummary(biz, sales, expenses);
 
+    const productsList = Calculations.getBusinessProducts(biz);
+    const productNamesDisplay = productsList.map(p => p.name).join(' + ') || (biz.productName || 'غير محدد');
+
     document.getElementById('biz-details-title').textContent = biz.name;
-    document.getElementById('biz-details-product').textContent = biz.productName || 'غير محدد';
+    document.getElementById('biz-details-product').textContent = productNamesDisplay;
     document.getElementById('biz-details-location').textContent = biz.purchaseLocation === 'china' ? 'الصين' : 'ليبيا';
     document.getElementById('biz-details-date').textContent = biz.purchaseDate || 'غير مسجل';
 
     document.getElementById('biz-details-total-units').textContent = `${summary.totalUnits} قطعة`;
     document.getElementById('biz-details-sold-units').textContent = `${summary.soldUnits} قطعة`;
     document.getElementById('biz-details-remaining-units').textContent = `${summary.remainingUnits} قطعة`;
-    document.getElementById('biz-details-unit-cost').textContent = Calculations.formatCurrency(summary.unitCost);
+    document.getElementById('biz-details-unit-cost').textContent = summary.isMultiProduct
+      ? `${Calculations.formatCurrency(summary.unitCost)} (متوسط)`
+      : Calculations.formatCurrency(summary.unitCost);
 
     document.getElementById('biz-details-invested').textContent = Calculations.formatCurrency(summary.totalCostLYD);
     document.getElementById('biz-details-sales').textContent = Calculations.formatCurrency(summary.totalSalesRevenue);
@@ -206,13 +220,99 @@ const Businesses = {
     document.getElementById('biz-details-collected').textContent = Calculations.formatCurrency(summary.totalCollectedSales);
     document.getElementById('biz-details-receivable').textContent = Calculations.formatCurrency(summary.totalReceivable);
 
+    // عرض تفصيل المنتجات المنفصلة داخل البزنس
+    const productsSection = document.getElementById('biz-details-products-section');
+    const productsGrid = document.getElementById('biz-details-products-grid');
+    if (productsSection && productsGrid) {
+      if (summary.productSummaries && summary.productSummaries.length > 0) {
+        productsSection.style.display = 'block';
+        productsGrid.innerHTML = summary.productSummaries.map((ps, idx) => {
+          const pct = ps.totalUnits > 0 ? Math.min(100, (ps.soldUnits / ps.totalUnits) * 100) : 0;
+          const pProfitClass = ps.isProfit ? 'text-profit' : 'text-loss';
+          const adBadge = (biz.enableAds && summary.adShareMode === 'separate')
+            ? `<span class="badge bg-pink-soft text-pink"><i class="bi bi-badge-ad me-1"></i>إعلان: ${Calculations.formatCurrency(ps.adCost)}</span>`
+            : '';
+
+          return `
+            <div class="col-md-6">
+              <div class="product-detail-card p-3 h-100 shadow-sm">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                  <div>
+                    <span class="badge product-slot-badge rounded-pill px-2 py-1 mb-1">منتج ${idx + 1}</span>
+                    <h6 class="fw-bold mb-0 text-dark">${ps.name}</h6>
+                  </div>
+                  ${adBadge}
+                </div>
+
+                <div class="mb-2">
+                  <div class="d-flex justify-content-between text-xs text-muted mb-1">
+                    <span>المخزون: ${ps.soldUnits} مباع / ${ps.totalUnits} إجمالي</span>
+                    <span class="fw-bold text-dark">المتبقي: ${ps.remainingUnits}</span>
+                  </div>
+                  <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-pink" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+
+                <div class="row g-2 text-center bg-light rounded-3 p-2 text-xs">
+                  <div class="col-4">
+                    <span class="text-muted d-block">تكلفة القطعة</span>
+                    <strong class="text-purple">${Calculations.formatCurrency(ps.unitCost)}</strong>
+                  </div>
+                  <div class="col-4">
+                    <span class="text-muted d-block">رأس المال</span>
+                    <strong class="text-dark">${Calculations.formatCurrency(ps.totalCostLYD)}</strong>
+                  </div>
+                  <div class="col-4">
+                    <span class="text-muted d-block">المبيعات</span>
+                    <strong class="text-pink">${Calculations.formatCurrency(ps.totalSalesRevenue)}</strong>
+                  </div>
+                  <div class="col-6 border-top pt-1 mt-1">
+                    <span class="text-muted d-block">تكلفة المباع COGS</span>
+                    <strong>${Calculations.formatCurrency(ps.cogs)}</strong>
+                  </div>
+                  <div class="col-6 border-top pt-1 mt-1">
+                    <span class="text-muted d-block">صافي ربح المنتج</span>
+                    <strong class="${pProfitClass}">${Calculations.formatCurrency(ps.netProfitOrLoss)}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        productsSection.style.display = 'none';
+      }
+    }
+
     // تفاصيل الإعلانات الممولة
     const adsContainer = document.getElementById('biz-details-ads-section');
+    const adsModeBadge = document.getElementById('biz-details-ads-mode-badge');
+    const adsPerProdEl = document.getElementById('biz-details-ads-per-product');
     if (biz.enableAds) {
       adsContainer.style.display = 'block';
-      const adCostVal = biz.adCost !== undefined ? biz.adCost : (biz.adBudget || 0);
-      document.getElementById('biz-details-ads-budget').textContent = Calculations.formatCurrency(adCostVal);
+      document.getElementById('biz-details-ads-budget').textContent = Calculations.formatCurrency(summary.totalAdBudget);
       document.getElementById('biz-details-ads-spent').textContent = Calculations.formatCurrency(summary.adExpensesTotal);
+
+      if (adsModeBadge) {
+        if (summary.isMultiProduct) {
+          adsModeBadge.textContent = summary.adShareMode === 'separate' ? 'منفصل لكل منتج' : 'مشترك بين جميع المنتجات';
+        } else {
+          adsModeBadge.textContent = 'مفعّل';
+        }
+      }
+
+      if (adsPerProdEl) {
+        if (summary.isMultiProduct && summary.adShareMode === 'separate') {
+          adsPerProdEl.style.setProperty('display', 'flex', 'important');
+          adsPerProdEl.innerHTML = summary.productSummaries.map(ps =>
+            `<span class="badge bg-light text-dark border px-3 py-2">${ps.name}: <strong class="text-pink">${Calculations.formatCurrency(ps.adCost)}</strong></span>`
+          ).join('');
+        } else {
+          adsPerProdEl.style.setProperty('display', 'none', 'important');
+          adsPerProdEl.innerHTML = '';
+        }
+      }
     } else {
       adsContainer.style.display = 'none';
     }
@@ -223,7 +323,12 @@ const Businesses = {
       salesTableBody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">لم يتم تسجيل أي عملية بيع لهذا البزنس بعد</td></tr>`;
     } else {
       salesTableBody.innerHTML = sales.map(s => {
-        const calc = Calculations.calculateSaleItem(s, summary.unitCost);
+        const sUnitCost = Calculations.getSaleUnitCost(biz, s);
+        const calc = Calculations.calculateSaleItem(s, sUnitCost);
+        const prodLabel = s.productName || (productsList[0] ? productsList[0].name : '');
+        const prodBadge = summary.isMultiProduct && prodLabel
+          ? `<small class="d-block text-purple fw-semibold">${prodLabel}</small>`
+          : '';
         const badge = s.paymentStatus === 'unpaid'
           ? '<span class="badge bg-danger-soft text-danger">غير مدفوع</span>'
           : s.paymentStatus === 'partial'
@@ -232,7 +337,7 @@ const Businesses = {
 
         return `
           <tr>
-            <td>${s.date}</td>
+            <td>${s.date}${prodBadge}</td>
             <td><span class="badge bg-pink-soft text-pink">${s.quantity} قطع</span></td>
             <td>${Calculations.formatCurrency(s.unitPrice)}</td>
             <td>${Calculations.formatCurrency(calc.netTotal)}</td>
@@ -323,9 +428,8 @@ const Businesses = {
     form.reset();
     document.getElementById('form-edit-business-id').value = businessId || '';
 
-    // تفريغ قائمة التكاليف الإضافية
-    const extraContainer = document.getElementById('biz-additional-costs-container');
-    if (extraContainer) extraContainer.innerHTML = '';
+    const productsContainer = document.getElementById('biz-products-container');
+    if (productsContainer) productsContainer.innerHTML = '';
 
     // تفريغ صورة المنتج ومعاينتها
     const imageUrlInp = document.getElementById('biz-image-url');
@@ -340,71 +444,64 @@ const Businesses = {
       const biz = await Database.getBusinessById(businessId);
       if (biz) {
         document.getElementById('biz-name-input').value = biz.name || '';
-        document.getElementById('biz-product-name').value = biz.productName || '';
         document.getElementById('biz-location').value = biz.purchaseLocation || 'libya';
         document.getElementById('biz-purchase-date').value = biz.purchaseDate || '';
-        document.getElementById('biz-total-units').value = biz.totalUnits || '';
         document.getElementById('biz-description').value = biz.description || '';
 
-        // صورة المنتج الحالية إن وجدت
         if (biz.productImage) {
           this.existingImageUrl = biz.productImage;
-          if (imageUrlInp) {
-            imageUrlInp.value = biz.productImage;
-          }
+          if (imageUrlInp) imageUrlInp.value = biz.productImage;
           this.showImagePreview(biz.productImage, 'الصورة الحالية للبزنس');
         }
 
-        // 1. تكلفة الشراء
-        document.getElementById('biz-currency').value = biz.currency || 'LYD';
-        document.getElementById('biz-cost-lyd').value = biz.costInLYD || '';
-        document.getElementById('biz-cost-usd').value = biz.costInUSD || '';
-        document.getElementById('biz-exchange-rate').value = biz.exchangeRate || '';
-
-        // 2. تكاليف الشحن
-        document.getElementById('biz-shipping-type').value = biz.shippingType || 'sea';
-        document.getElementById('biz-shipping-currency').value = biz.shippingCurrency || 'LYD';
-        document.getElementById('biz-shipping-sea-volume').value = biz.shippingSeaVolume || '';
-        document.getElementById('biz-shipping-sea-rate').value = biz.shippingSeaRate || '';
-        document.getElementById('biz-shipping-air-weight').value = biz.shippingAirWeight || '';
-        document.getElementById('biz-shipping-air-rate').value = biz.shippingAirRate || '';
-        document.getElementById('biz-shipping-exchange-rate').value = biz.shippingExchangeRate || (biz.exchangeRate || '5.20');
-        document.getElementById('biz-shipping-cost').value = biz.shippingCost !== undefined ? biz.shippingCost : 0;
-
-        // 3. التكاليف الإضافية
-        if (biz.additionalCosts && Array.isArray(biz.additionalCosts) && biz.additionalCosts.length > 0) {
-          biz.additionalCosts.forEach(item => {
-            this.addAdditionalCostRow(item.name || '', item.amount !== undefined ? item.amount : (item.cost || 0));
+        const productsList = Calculations.getBusinessProducts(biz);
+        if (productsList.length > 0) {
+          productsList.forEach(prod => {
+            // دمج حقول البزنس القديم إذا لم تكن مخزنة على مستوى المنتج
+            const hydrated = {
+              ...prod,
+              currency: prod.currency || biz.currency || 'LYD',
+              costInLYD: prod.costInLYD !== undefined ? prod.costInLYD : (biz.costInLYD || ''),
+              costInUSD: prod.costInUSD !== undefined ? prod.costInUSD : (biz.costInUSD || ''),
+              exchangeRate: prod.exchangeRate || biz.exchangeRate || '5.20',
+              shippingType: prod.shippingType || biz.shippingType || 'sea',
+              shippingCurrency: prod.shippingCurrency || biz.shippingCurrency || 'LYD',
+              shippingSeaVolume: prod.shippingSeaVolume !== undefined ? prod.shippingSeaVolume : (biz.shippingSeaVolume || ''),
+              shippingSeaRate: prod.shippingSeaRate !== undefined ? prod.shippingSeaRate : (biz.shippingSeaRate || ''),
+              shippingAirWeight: prod.shippingAirWeight !== undefined ? prod.shippingAirWeight : (biz.shippingAirWeight || ''),
+              shippingAirRate: prod.shippingAirRate !== undefined ? prod.shippingAirRate : (biz.shippingAirRate || ''),
+              shippingExchangeRate: prod.shippingExchangeRate || biz.shippingExchangeRate || (biz.exchangeRate || '5.20'),
+              shippingCost: prod.shippingCost !== undefined ? prod.shippingCost : (biz.shippingCost || 0),
+              additionalCosts: Array.isArray(prod.additionalCosts)
+                ? prod.additionalCosts
+                : (Array.isArray(biz.additionalCosts) ? biz.additionalCosts : (biz.additionalCost ? [{ name: 'تكاليف إضافية', amount: biz.additionalCost }] : []))
+            };
+            this.addProductSlot(hydrated);
           });
-        } else if (biz.additionalCost && Number(biz.additionalCost) > 0) {
-          this.addAdditionalCostRow('تكاليف إضافية', biz.additionalCost);
         } else {
-          this.updateAdditionalCosts();
+          this.addProductSlot();
         }
 
-        // 4. الإعلانات الممولة
+        // الإعلانات الممولة
         const adsCheck = document.getElementById('biz-enable-ads');
         adsCheck.checked = !!biz.enableAds;
+        const shareMode = biz.adShareMode === 'separate' ? 'separate' : 'shared';
+        const modeRadio = document.querySelector(`input[name="biz-ad-share-mode"][value="${shareMode}"]`);
+        if (modeRadio) modeRadio.checked = true;
+
         const adCostVal = biz.adCost !== undefined ? biz.adCost : (biz.adBudget || '');
         document.getElementById('biz-ad-cost').value = adCostVal || '';
 
-        this.toggleCurrencyInputs();
-        this.toggleShippingInputs();
         this.toggleAdsFields();
         this.updateLiveCostSummary();
       }
     } else {
       document.getElementById('business-form-title').textContent = 'إضافة بزنس جديد';
       document.getElementById('biz-purchase-date').value = new Date().toISOString().split('T')[0];
-      document.getElementById('biz-currency').value = 'LYD';
-      document.getElementById('biz-shipping-type').value = 'sea';
-      document.getElementById('biz-shipping-currency').value = 'LYD';
-      document.getElementById('biz-shipping-exchange-rate').value = '5.20';
-      document.getElementById('biz-shipping-cost').value = '0';
-      
-      this.updateAdditionalCosts();
-      this.toggleCurrencyInputs();
-      this.toggleShippingInputs();
+      const sharedRadio = document.getElementById('biz-ad-mode-shared');
+      if (sharedRadio) sharedRadio.checked = true;
+
+      this.addProductSlot();
       this.toggleAdsFields();
       this.updateLiveCostSummary();
     }
@@ -413,247 +510,496 @@ const Businesses = {
   },
 
   /**
-   * تبديل حقول عملة وتكلفة الشراء
+   * إضافة خانة منتج جديد داخل نموذج البزنس
    */
-  toggleCurrencyInputs() {
-    const currency = document.getElementById('biz-currency').value;
-    const usdGroup = document.getElementById('biz-usd-group');
-    const lydGroup = document.getElementById('biz-lyd-group');
-    if (currency === 'USD') {
-      usdGroup.style.display = 'block';
-      lydGroup.style.display = 'none';
-    } else {
-      usdGroup.style.display = 'none';
-      lydGroup.style.display = 'block';
+  addProductSlot(productData = null) {
+    const container = document.getElementById('biz-products-container');
+    if (!container) return;
+
+    const prodId = (productData && productData.id) ? productData.id : `prod_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const card = document.createElement('div');
+    card.className = 'card product-slot-card rounded-4 p-3 p-md-4';
+    card.dataset.productId = prodId;
+    card.dataset.adCost = (productData && productData.adCost !== undefined) ? productData.adCost : 0;
+
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge product-slot-badge rounded-pill px-3 py-1 prod-slot-title">المنتج #1</span>
+          <small class="text-muted prod-slot-subtitle"></small>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 prod-remove-btn" title="حذف هذا المنتج">
+          <i class="bi bi-trash3 me-1"></i> حذف المنتج
+        </button>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-md-8">
+          <label class="form-label fw-bold text-sm">اسم المنتج <span class="text-danger">*</span></label>
+          <input type="text" class="form-control rounded-3 prod-name" placeholder="مثال: طابعة حرارية أو ورق طباعة" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-bold text-sm">عدد القطع الإجمالي <span class="text-danger">*</span></label>
+          <input type="number" min="1" class="form-control rounded-3 prod-total-units" placeholder="مثال: 50" required>
+        </div>
+      </div>
+
+      <!-- تكلفة الشراء -->
+      <div class="card border-0 bg-light rounded-4 p-3 mb-3">
+        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-bag-check text-pink me-2"></i>تكلفة شراء هذا المنتج:</h6>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-bold text-sm">طريقة وعملة الشراء</label>
+            <select class="form-select rounded-3 prod-currency">
+              <option value="LYD">بالدينار فقط</option>
+              <option value="USD">دولار ودينار</option>
+            </select>
+          </div>
+          <div class="col-md-8 prod-lyd-group">
+            <label class="form-label fw-bold text-sm">تكلفة شراء البضاعة (بالدينار الليبي د.ل)</label>
+            <input type="number" step="any" min="0" class="form-control rounded-3 prod-cost-lyd" placeholder="0.00">
+          </div>
+          <div class="col-md-8 prod-usd-group" style="display: none;">
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm">التكلفة بالدولار ($)</label>
+                <input type="number" step="any" min="0" class="form-control rounded-3 prod-cost-usd" placeholder="0.00">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm">سعر صرف الدولار</label>
+                <input type="number" step="0.01" min="0.1" class="form-control rounded-3 prod-exchange-rate" value="5.20">
+              </div>
+              <div class="col-12">
+                <small class="text-pink fw-semibold prod-usd-hint">المعادل بالدينار: 0.00 د.ل</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- تكاليف الشحن -->
+      <div class="card border-0 bg-light rounded-4 p-3 mb-3">
+        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-truck text-purple me-2"></i>تكاليف شحن هذا المنتج:</h6>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-bold text-sm">نوع الشحن</label>
+            <select class="form-select rounded-3 prod-shipping-type">
+              <option value="sea">شحن بحري 🚢</option>
+              <option value="air">شحن جوي ✈️</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold text-sm">عملة حساب الشحن</label>
+            <select class="form-select rounded-3 prod-shipping-currency">
+              <option value="LYD">بالدينار فقط</option>
+              <option value="USD">دولار ودينار</option>
+            </select>
+          </div>
+          <div class="col-md-4 prod-shipping-rate-group" style="display: none;">
+            <label class="form-label fw-bold text-sm">سعر صرف الدولار للشحن</label>
+            <input type="number" step="0.01" min="0.1" class="form-control rounded-3 prod-shipping-exchange-rate" value="5.20">
+          </div>
+
+          <div class="col-12 prod-shipping-sea-group">
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm">مساحة الصندوق (CBM)</label>
+                <input type="number" step="any" min="0" class="form-control rounded-3 prod-shipping-sea-volume" placeholder="مثال: 0.5">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm prod-shipping-sea-rate-label">سعر المتر المكعب (د.ل)</label>
+                <input type="number" step="any" min="0" class="form-control rounded-3 prod-shipping-sea-rate" placeholder="مثال: 250">
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12 prod-shipping-air-group" style="display: none;">
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm">وزن الشحنة (kg)</label>
+                <input type="number" step="any" min="0" class="form-control rounded-3 prod-shipping-air-weight" placeholder="مثال: 15">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-bold text-sm prod-shipping-air-rate-label">سعر الكيلوغرام (د.ل)</label>
+                <input type="number" step="any" min="0" class="form-control rounded-3 prod-shipping-air-rate" placeholder="مثال: 15">
+              </div>
+            </div>
+          </div>
+
+          <div class="col-12">
+            <div class="p-2 bg-white rounded-3 border d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div>
+                <label class="form-label fw-bold text-sm mb-0">إجمالي تكلفة الشحن (د.ل):</label>
+                <small class="text-muted d-block prod-shipping-calc-hint">يحسب تلقائياً أو يدخل يدوياً</small>
+              </div>
+              <div style="width: 170px;">
+                <input type="number" step="any" min="0" class="form-control rounded-3 fw-bold text-pink text-end prod-shipping-cost" value="0">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- تكاليف إضافية -->
+      <div class="card border-0 bg-light rounded-4 p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-dark mb-0"><i class="bi bi-plus-square text-pink me-2"></i>تكاليف إضافية للمنتج (اختياري):</h6>
+          <button type="button" class="btn btn-sm btn-outline-pink rounded-pill px-3 prod-btn-add-extra">
+            <i class="bi bi-plus-circle me-1"></i> إضافة تكلفة
+          </button>
+        </div>
+        <div class="prod-extra-costs-container d-flex flex-column gap-2 mb-2"></div>
+        <div class="d-flex justify-content-between align-items-center pt-2 border-top text-sm">
+          <span class="text-muted">مجموع الإضافي:</span>
+          <strong class="text-pink prod-additional-total-display">0.00 د.ل</strong>
+          <input type="hidden" class="prod-additional-cost" value="0">
+        </div>
+      </div>
+
+      <!-- ملخص تكلفة هذا المنتج -->
+      <div class="p-3 bg-white rounded-3 border d-flex flex-wrap justify-content-between align-items-center gap-2 text-sm">
+        <div>
+          <span class="text-muted">إجمالي تكلفة المنتج:</span>
+          <strong class="text-pink ms-1 prod-live-total-cost">0.00 د.ل</strong>
+        </div>
+        <div>
+          <span class="text-muted">تكلفة القطعة الواحدة:</span>
+          <strong class="text-success ms-1 prod-live-unit-cost">0.00 د.ل</strong>
+        </div>
+      </div>
+    `;
+
+    container.appendChild(card);
+
+    // تعبئة البيانات إن وجدت
+    if (productData) {
+      card.querySelector('.prod-name').value = productData.name || '';
+      card.querySelector('.prod-total-units').value = productData.totalUnits || '';
+      card.querySelector('.prod-currency').value = productData.currency || 'LYD';
+      card.querySelector('.prod-cost-lyd').value = productData.costInLYD || '';
+      card.querySelector('.prod-cost-usd').value = productData.costInUSD || '';
+      card.querySelector('.prod-exchange-rate').value = productData.exchangeRate || '5.20';
+
+      card.querySelector('.prod-shipping-type').value = productData.shippingType || 'sea';
+      card.querySelector('.prod-shipping-currency').value = productData.shippingCurrency || 'LYD';
+      card.querySelector('.prod-shipping-sea-volume').value = productData.shippingSeaVolume || '';
+      card.querySelector('.prod-shipping-sea-rate').value = productData.shippingSeaRate || '';
+      card.querySelector('.prod-shipping-air-weight').value = productData.shippingAirWeight || '';
+      card.querySelector('.prod-shipping-air-rate').value = productData.shippingAirRate || '';
+      card.querySelector('.prod-shipping-exchange-rate').value = productData.shippingExchangeRate || '5.20';
+      card.querySelector('.prod-shipping-cost').value = productData.shippingCost !== undefined ? productData.shippingCost : 0;
+
+      if (Array.isArray(productData.additionalCosts) && productData.additionalCosts.length > 0) {
+        productData.additionalCosts.forEach(item => {
+          this.addAdditionalCostRowToCard(card, item.name || '', item.amount !== undefined ? item.amount : (item.cost || 0));
+        });
+      }
     }
+
+    // ربط الأحداث داخل البطاقة
+    card.querySelector('.prod-remove-btn').addEventListener('click', () => {
+      if (container.querySelectorAll('.product-slot-card').length <= 1) return;
+      card.remove();
+      this.updateProductSlotNumbers();
+      this.updateLiveCostSummary();
+    });
+
+    card.querySelector('.prod-name').addEventListener('input', () => {
+      const val = card.querySelector('.prod-name').value.trim();
+      card.querySelector('.prod-slot-subtitle').textContent = val ? `(${val})` : '';
+      this.syncSeparateAdInputs();
+    });
+
+    card.querySelector('.prod-currency').addEventListener('change', () => this.toggleProductCurrencyInputs(card));
+    card.querySelector('.prod-shipping-type').addEventListener('change', () => this.toggleProductShippingInputs(card));
+    card.querySelector('.prod-shipping-currency').addEventListener('change', () => this.toggleProductShippingInputs(card));
+
+    [
+      '.prod-shipping-sea-volume', '.prod-shipping-sea-rate',
+      '.prod-shipping-air-weight', '.prod-shipping-air-rate',
+      '.prod-shipping-exchange-rate'
+    ].forEach(sel => {
+      const el = card.querySelector(sel);
+      if (el) {
+        el.addEventListener('input', () => this.calculateProductShipping(card));
+        el.addEventListener('change', () => this.calculateProductShipping(card));
+      }
+    });
+
+    ['.prod-total-units', '.prod-cost-lyd', '.prod-cost-usd', '.prod-exchange-rate', '.prod-shipping-cost'].forEach(sel => {
+      const el = card.querySelector(sel);
+      if (el) {
+        el.addEventListener('input', () => this.updateLiveCostSummary());
+        el.addEventListener('change', () => this.updateLiveCostSummary());
+      }
+    });
+
+    card.querySelector('.prod-btn-add-extra').addEventListener('click', () => {
+      this.addAdditionalCostRowToCard(card);
+    });
+
+    this.toggleProductCurrencyInputs(card);
+    this.toggleProductShippingInputs(card);
+    this.updateCardAdditionalCosts(card);
+    this.updateProductSlotNumbers();
     this.updateLiveCostSummary();
   },
 
-  /**
-   * تبديل حقول الشحن (بحري / جوي) وعملة الشحن (دينار فقط / دولار ودينار)
-   */
-  toggleShippingInputs() {
-    const type = document.getElementById('biz-shipping-type').value;
-    const currency = document.getElementById('biz-shipping-currency').value;
-    
-    const seaGroup = document.getElementById('biz-shipping-sea-group');
-    const airGroup = document.getElementById('biz-shipping-air-group');
-    const rateGroup = document.getElementById('biz-shipping-rate-group');
-    
-    if (type === 'air') {
-      seaGroup.style.display = 'none';
-      airGroup.style.display = 'block';
-    } else {
-      seaGroup.style.display = 'block';
-      airGroup.style.display = 'none';
-    }
-
-    const currSymbol = currency === 'USD' ? '($)' : '(د.ل)';
-    const seaLabel = document.getElementById('biz-shipping-sea-rate-label');
-    if (seaLabel) seaLabel.textContent = `سعر المتر المكعب ${currSymbol}`;
-    const airLabel = document.getElementById('biz-shipping-air-rate-label');
-    if (airLabel) airLabel.textContent = `سعر الكيلوغرام ${currSymbol}`;
-
-    if (currency === 'USD') {
-      rateGroup.style.display = 'block';
-      // مزامنة تلقائية مع سعر صرف الشراء إن وُجد
-      const mainRate = document.getElementById('biz-exchange-rate');
-      const shipRate = document.getElementById('biz-shipping-exchange-rate');
-      if (mainRate && shipRate && mainRate.value && (!shipRate.value || shipRate.value === '5.20')) {
-        shipRate.value = mainRate.value;
-      }
-    } else {
-      rateGroup.style.display = 'none';
-    }
-
-    this.calculateShipping();
+  updateProductSlotNumbers() {
+    const cards = document.querySelectorAll('#biz-products-container .product-slot-card');
+    cards.forEach((card, idx) => {
+      const titleEl = card.querySelector('.prod-slot-title');
+      if (titleEl) titleEl.textContent = `المنتج #${idx + 1}`;
+      const nameVal = card.querySelector('.prod-name') ? card.querySelector('.prod-name').value.trim() : '';
+      const subEl = card.querySelector('.prod-slot-subtitle');
+      if (subEl) subEl.textContent = nameVal ? `(${nameVal})` : '';
+      const rmBtn = card.querySelector('.prod-remove-btn');
+      if (rmBtn) rmBtn.style.display = cards.length > 1 ? 'inline-flex' : 'none';
+    });
+    this.toggleAdsFields();
   },
 
-  /**
-   * حساب تكاليف الشحن تلقائياً من الأبعاد أو الوزن وسعر الصرف
-   */
-  calculateShipping() {
-    const type = document.getElementById('biz-shipping-type').value;
-    const currency = document.getElementById('biz-shipping-currency').value;
-    const shipRateEl = document.getElementById('biz-shipping-exchange-rate');
-    const exchangeRate = parseFloat(shipRateEl ? shipRateEl.value : 1) || 1;
-    const hintEl = document.getElementById('biz-shipping-calc-hint');
+  toggleProductCurrencyInputs(card) {
+    const currency = card.querySelector('.prod-currency').value;
+    card.querySelector('.prod-usd-group').style.display = currency === 'USD' ? 'block' : 'none';
+    card.querySelector('.prod-lyd-group').style.display = currency === 'USD' ? 'none' : 'block';
+    this.updateLiveCostSummary();
+  },
+
+  toggleProductShippingInputs(card) {
+    const type = card.querySelector('.prod-shipping-type').value;
+    const currency = card.querySelector('.prod-shipping-currency').value;
+    card.querySelector('.prod-shipping-sea-group').style.display = type === 'air' ? 'none' : 'block';
+    card.querySelector('.prod-shipping-air-group').style.display = type === 'air' ? 'block' : 'none';
+    const currSymbol = currency === 'USD' ? '($)' : '(د.ل)';
+    card.querySelector('.prod-shipping-sea-rate-label').textContent = `سعر المتر المكعب ${currSymbol}`;
+    card.querySelector('.prod-shipping-air-rate-label').textContent = `سعر الكيلوغرام ${currSymbol}`;
+    card.querySelector('.prod-shipping-rate-group').style.display = currency === 'USD' ? 'block' : 'none';
+    this.calculateProductShipping(card);
+  },
+
+  calculateProductShipping(card) {
+    const type = card.querySelector('.prod-shipping-type').value;
+    const currency = card.querySelector('.prod-shipping-currency').value;
+    const exchangeRate = parseFloat(card.querySelector('.prod-shipping-exchange-rate').value) || 1;
+    const hintEl = card.querySelector('.prod-shipping-calc-hint');
 
     let baseCost = 0;
     let calcText = '';
-
     if (type === 'sea') {
-      const vol = parseFloat(document.getElementById('biz-shipping-sea-volume').value) || 0;
-      const rate = parseFloat(document.getElementById('biz-shipping-sea-rate').value) || 0;
+      const vol = parseFloat(card.querySelector('.prod-shipping-sea-volume').value) || 0;
+      const rate = parseFloat(card.querySelector('.prod-shipping-sea-rate').value) || 0;
       baseCost = vol * rate;
-      if (vol > 0 && rate > 0) {
-        calcText = `${vol} م³ × ${rate} ${currency === 'USD' ? '$' : 'د.ل'}`;
-      }
+      if (vol > 0 && rate > 0) calcText = `${vol} م³ × ${rate} ${currency === 'USD' ? '$' : 'د.ل'}`;
     } else {
-      const weight = parseFloat(document.getElementById('biz-shipping-air-weight').value) || 0;
-      const rate = parseFloat(document.getElementById('biz-shipping-air-rate').value) || 0;
+      const weight = parseFloat(card.querySelector('.prod-shipping-air-weight').value) || 0;
+      const rate = parseFloat(card.querySelector('.prod-shipping-air-rate').value) || 0;
       baseCost = weight * rate;
-      if (weight > 0 && rate > 0) {
-        calcText = `${weight} كجم × ${rate} ${currency === 'USD' ? '$' : 'د.ل'}`;
-      }
+      if (weight > 0 && rate > 0) calcText = `${weight} كجم × ${rate} ${currency === 'USD' ? '$' : 'د.ل'}`;
     }
 
-    let totalLYD = baseCost;
-    if (currency === 'USD') {
-      totalLYD = baseCost * exchangeRate;
-      if (calcText) {
-        calcText += ` × ${exchangeRate} (صرف) = ${totalLYD.toFixed(2)} د.ل`;
-      }
-    }
-
+    let totalLYD = currency === 'USD' ? baseCost * exchangeRate : baseCost;
     if (calcText) {
-      if (hintEl) hintEl.textContent = `الحساب التلقائي: ${calcText}`;
-      const shipCostInp = document.getElementById('biz-shipping-cost');
-      if (shipCostInp && (baseCost > 0 || !shipCostInp.value || shipCostInp.value === '0')) {
+      if (currency === 'USD') calcText += ` × ${exchangeRate} = ${totalLYD.toFixed(2)} د.ل`;
+      hintEl.textContent = `الحساب التلقائي: ${calcText}`;
+      const shipCostInp = card.querySelector('.prod-shipping-cost');
+      if (baseCost > 0 || !shipCostInp.value || shipCostInp.value === '0') {
         shipCostInp.value = Number(totalLYD.toFixed(2));
       }
-    } else if (hintEl) {
-      hintEl.textContent = 'يحسب تلقائياً من الأبعاد والوزن أو يمكن إدخاله يدوياً';
+    } else {
+      hintEl.textContent = 'يحسب تلقائياً أو يدخل يدوياً';
     }
-
     this.updateLiveCostSummary();
   },
 
-  /**
-   * إضافة سطر تكلفة إضافية جديدة
-   */
-  addAdditionalCostRow(name = '', amount = '') {
-    const container = document.getElementById('biz-additional-costs-container');
+  addAdditionalCostRowToCard(card, name = '', amount = '') {
+    const container = card.querySelector('.prod-extra-costs-container');
     if (!container) return;
 
     const row = document.createElement('div');
     row.className = 'd-flex align-items-center gap-2 p-2 bg-white rounded-3 border';
     row.innerHTML = `
       <div class="flex-grow-1">
-        <input type="text" class="form-control form-control-sm rounded-3 biz-extra-cost-name" placeholder="اسم التكلفة (مثال: عمالة، تغليف محلي)" value="${name || ''}">
+        <input type="text" class="form-control form-control-sm rounded-3 biz-extra-cost-name" placeholder="اسم التكلفة (مثال: تغليف، عمالة)" value="${name || ''}">
       </div>
-      <div style="width: 150px;">
+      <div style="width: 140px;">
         <div class="input-group input-group-sm">
           <input type="number" step="any" min="0" class="form-control rounded-3 biz-extra-cost-amount" placeholder="0.00" value="${amount !== '' ? amount : ''}">
           <span class="input-group-text bg-light border-start-0 text-muted">د.ل</span>
         </div>
       </div>
-      <button type="button" class="btn btn-sm btn-outline-danger rounded-circle p-1" style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;" title="حذف هذا البند">
+      <button type="button" class="btn btn-sm btn-outline-danger rounded-circle p-1" style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;" title="حذف">
         <i class="bi bi-trash text-xs"></i>
       </button>
     `;
 
-    const removeBtn = row.querySelector('button');
-    removeBtn.addEventListener('click', () => {
+    row.querySelector('button').addEventListener('click', () => {
       row.remove();
-      this.updateAdditionalCosts();
+      this.updateCardAdditionalCosts(card);
     });
-
-    const amountInp = row.querySelector('.biz-extra-cost-amount');
-    amountInp.addEventListener('input', () => this.updateAdditionalCosts());
+    row.querySelector('.biz-extra-cost-amount').addEventListener('input', () => this.updateCardAdditionalCosts(card));
 
     container.appendChild(row);
-    this.updateAdditionalCosts();
+    this.updateCardAdditionalCosts(card);
   },
 
-  /**
-   * جمع وتحديث التكاليف الإضافية
-   */
-  updateAdditionalCosts() {
-    const amounts = document.querySelectorAll('.biz-extra-cost-amount');
+  updateCardAdditionalCosts(card) {
     let total = 0;
-    amounts.forEach(inp => {
+    card.querySelectorAll('.biz-extra-cost-amount').forEach(inp => {
       total += parseFloat(inp.value) || 0;
     });
-
-    const hiddenInp = document.getElementById('biz-additional-cost');
+    const hiddenInp = card.querySelector('.prod-additional-cost');
     if (hiddenInp) hiddenInp.value = total;
-
-    const displayEl = document.getElementById('biz-additional-total-display');
+    const displayEl = card.querySelector('.prod-additional-total-display');
     if (displayEl) displayEl.textContent = Calculations.formatCurrency(total);
-
     this.updateLiveCostSummary();
   },
 
-  /**
-   * استخراج مصفوفة التكاليف الإضافية للحفظ
-   */
-  getAdditionalCostsList() {
-    const rows = document.querySelectorAll('#biz-additional-costs-container > div');
+  getCardAdditionalCostsList(card) {
     const list = [];
-    rows.forEach(r => {
-      const nameInp = r.querySelector('.biz-extra-cost-name');
-      const amtInp = r.querySelector('.biz-extra-cost-amount');
-      const name = nameInp ? nameInp.value.trim() : '';
-      const amount = amtInp ? parseFloat(amtInp.value) || 0 : 0;
-      if (name || amount > 0) {
-        list.push({ name: name || 'تكلفة إضافية', amount });
-      }
+    card.querySelectorAll('.prod-extra-costs-container > div').forEach(r => {
+      const name = r.querySelector('.biz-extra-cost-name')?.value.trim() || '';
+      const amount = parseFloat(r.querySelector('.biz-extra-cost-amount')?.value) || 0;
+      if (name || amount > 0) list.push({ name: name || 'تكلفة إضافية', amount });
     });
     return list;
   },
 
   toggleAdsFields() {
-    const enabled = document.getElementById('biz-enable-ads').checked;
+    const enabled = document.getElementById('biz-enable-ads')?.checked;
     const container = document.getElementById('biz-ads-container');
-    if (container) container.style.display = enabled ? 'block' : 'none';
-  },
+    if (!container) return;
+    container.style.display = enabled ? 'block' : 'none';
+    if (!enabled) return;
 
-  /**
-   * حساب الملخص الحي للتكلفة قبل الحفظ لمنع الأخطاء
-   */
-  updateLiveCostSummary() {
-    const currency = document.getElementById('biz-currency').value;
-    const costInLYD = document.getElementById('biz-cost-lyd').value;
-    const costInUSD = document.getElementById('biz-cost-usd').value;
-    const exchangeRate = document.getElementById('biz-exchange-rate').value;
-    const shippingCost = document.getElementById('biz-shipping-cost').value;
-    const additionalCost = document.getElementById('biz-additional-cost') ? document.getElementById('biz-additional-cost').value : 0;
-    const totalUnits = document.getElementById('biz-total-units').value;
+    const cards = document.querySelectorAll('#biz-products-container .product-slot-card');
+    const shareWrap = document.getElementById('biz-ads-share-mode-wrap');
+    const sharedInputWrap = document.getElementById('biz-ads-shared-input-wrap');
+    const separateWrap = document.getElementById('biz-ads-separate-inputs-wrap');
 
-    // توضيح المعادل بالدينار في حقل الشراء بالدولار
-    const usdHint = document.getElementById('biz-cost-usd-hint');
-    if (usdHint && currency === 'USD') {
-      const uVal = parseFloat(costInUSD) || 0;
-      const rVal = parseFloat(exchangeRate) || 1;
-      usdHint.textContent = `المعادل بالدينار: ${(uVal * rVal).toFixed(2)} د.ل`;
+    if (shareWrap) {
+      shareWrap.style.display = cards.length > 1 ? 'block' : 'none';
     }
 
-    const costBreakdown = Calculations.calculateTotalInitialCost({
-      currency,
-      costInLYD,
-      costInUSD,
-      exchangeRate,
-      shippingCost,
-      customsCost: 0,
-      additionalCost
+    const mode = cards.length > 1
+      ? (document.querySelector('input[name="biz-ad-share-mode"]:checked')?.value || 'shared')
+      : 'shared';
+
+    if (mode === 'separate' && cards.length > 1) {
+      if (sharedInputWrap) sharedInputWrap.style.display = 'none';
+      if (separateWrap) separateWrap.style.display = 'flex';
+      this.syncSeparateAdInputs();
+    } else {
+      if (sharedInputWrap) sharedInputWrap.style.display = 'flex';
+      if (separateWrap) separateWrap.style.display = 'none';
+    }
+  },
+
+  syncSeparateAdInputs() {
+    const separateWrap = document.getElementById('biz-ads-separate-inputs-wrap');
+    if (!separateWrap) return;
+
+    // حفظ القيم الحالية في البطاقات قبل إعادة الرسم
+    separateWrap.querySelectorAll('.prod-separate-ad-input').forEach(inp => {
+      const pid = inp.dataset.productId;
+      const card = document.querySelector(`.product-slot-card[data-product-id="${pid}"]`);
+      if (card) card.dataset.adCost = inp.value || 0;
     });
 
-    const unitCost = Calculations.calculateUnitCost(costBreakdown.totalCostLYD, totalUnits);
+    const cards = document.querySelectorAll('#biz-products-container .product-slot-card');
+    separateWrap.innerHTML = Array.from(cards).map((card, idx) => {
+      const pid = card.dataset.productId;
+      const name = card.querySelector('.prod-name')?.value.trim() || `المنتج #${idx + 1}`;
+      const val = card.dataset.adCost || '';
+      return `
+        <div class="col-md-6">
+          <label class="form-label fw-bold text-sm">إعلان: ${name} (د.ل)</label>
+          <input type="number" step="any" min="0" class="form-control rounded-3 prod-separate-ad-input" data-product-id="${pid}" placeholder="0.00" value="${val && val !== '0' ? val : ''}">
+        </div>
+      `;
+    }).join('');
 
-    const baseEl = document.getElementById('live-summary-base-cost');
-    if (baseEl) baseEl.textContent = Calculations.formatCurrency(costBreakdown.baseInventoryCostLYD);
-
-    const shipEl = document.getElementById('live-summary-shipping');
-    if (shipEl) shipEl.textContent = Calculations.formatCurrency(costBreakdown.shippingCost);
-
-    const addEl = document.getElementById('live-summary-additional');
-    if (addEl) addEl.textContent = Calculations.formatCurrency(costBreakdown.additionalCost);
-
-    const totalEl = document.getElementById('live-summary-total-cost');
-    if (totalEl) totalEl.textContent = Calculations.formatCurrency(costBreakdown.totalCostLYD);
-
-    const unitEl = document.getElementById('live-summary-unit-cost');
-    if (unitEl) unitEl.textContent = Calculations.formatCurrency(unitCost);
-
-    const unitsEl = document.getElementById('live-summary-units');
-    if (unitsEl) unitsEl.textContent = `${parseInt(totalUnits, 10) || 0} قطعة`;
-
-    return { costBreakdown, unitCost };
+    separateWrap.querySelectorAll('.prod-separate-ad-input').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const card = document.querySelector(`.product-slot-card[data-product-id="${inp.dataset.productId}"]`);
+        if (card) card.dataset.adCost = inp.value || 0;
+      });
+    });
   },
 
   /**
-   * حفظ البزنس
+   * حساب الملخص الحي للتكلفة لجميع المنتجات قبل الحفظ
+   */
+  updateLiveCostSummary() {
+    const cards = document.querySelectorAll('#biz-products-container .product-slot-card');
+    let totalBase = 0;
+    let totalShipping = 0;
+    let totalAdditional = 0;
+    let totalCostLYD = 0;
+    let totalUnits = 0;
+
+    cards.forEach(card => {
+      const currency = card.querySelector('.prod-currency').value;
+      const costInLYD = card.querySelector('.prod-cost-lyd').value;
+      const costInUSD = card.querySelector('.prod-cost-usd').value;
+      const exchangeRate = card.querySelector('.prod-exchange-rate').value;
+      const shippingCost = card.querySelector('.prod-shipping-cost').value;
+      const additionalCost = card.querySelector('.prod-additional-cost')?.value || 0;
+      const units = parseInt(card.querySelector('.prod-total-units').value, 10) || 0;
+
+      const usdHint = card.querySelector('.prod-usd-hint');
+      if (usdHint && currency === 'USD') {
+        const uVal = parseFloat(costInUSD) || 0;
+        const rVal = parseFloat(exchangeRate) || 1;
+        usdHint.textContent = `المعادل بالدينار: ${(uVal * rVal).toFixed(2)} د.ل`;
+      }
+
+      const breakdown = Calculations.calculateTotalInitialCost({
+        currency, costInLYD, costInUSD, exchangeRate, shippingCost, customsCost: 0, additionalCost
+      });
+      const unitCost = Calculations.calculateUnitCost(breakdown.totalCostLYD, units);
+
+      const cardTotalEl = card.querySelector('.prod-live-total-cost');
+      if (cardTotalEl) cardTotalEl.textContent = Calculations.formatCurrency(breakdown.totalCostLYD);
+      const cardUnitEl = card.querySelector('.prod-live-unit-cost');
+      if (cardUnitEl) cardUnitEl.textContent = Calculations.formatCurrency(unitCost);
+
+      totalBase += breakdown.baseInventoryCostLYD;
+      totalShipping += breakdown.shippingCost;
+      totalAdditional += breakdown.additionalCost;
+      totalCostLYD += breakdown.totalCostLYD;
+      totalUnits += units;
+    });
+
+    const avgUnitCost = Calculations.calculateUnitCost(totalCostLYD, totalUnits);
+
+    const baseEl = document.getElementById('live-summary-base-cost');
+    if (baseEl) baseEl.textContent = Calculations.formatCurrency(totalBase);
+    const shipEl = document.getElementById('live-summary-shipping');
+    if (shipEl) shipEl.textContent = Calculations.formatCurrency(totalShipping);
+    const addEl = document.getElementById('live-summary-additional');
+    if (addEl) addEl.textContent = Calculations.formatCurrency(totalAdditional);
+    const totalEl = document.getElementById('live-summary-total-cost');
+    if (totalEl) totalEl.textContent = Calculations.formatCurrency(totalCostLYD);
+    const unitEl = document.getElementById('live-summary-unit-cost');
+    if (unitEl) unitEl.textContent = Calculations.formatCurrency(avgUnitCost);
+    const unitsEl = document.getElementById('live-summary-units');
+    if (unitsEl) unitsEl.textContent = `${totalUnits} قطعة`;
+
+    return {
+      costBreakdown: {
+        baseInventoryCostLYD: Number(totalBase.toFixed(2)),
+        shippingCost: Number(totalShipping.toFixed(2)),
+        additionalCost: Number(totalAdditional.toFixed(2)),
+        totalCostLYD: Number(totalCostLYD.toFixed(2))
+      },
+      unitCost: avgUnitCost,
+      totalUnits
+    };
+  },
+
+  /**
+   * حفظ البزنس (مع جميع المنتجات وإعداد الإعلان المشترك أو المنفصل)
    */
   async handleSaveBusiness(e) {
     e.preventDefault();
@@ -663,15 +1009,13 @@ const Businesses = {
 
     try {
       const existingId = document.getElementById('form-edit-business-id').value;
-      const { costBreakdown, unitCost } = this.updateLiveCostSummary();
+      const { costBreakdown, unitCost, totalUnits } = this.updateLiveCostSummary();
 
-      // معالجة صورة المنتج إن وجدت (عبر الرفع من الجهاز أو الرابط المباشر)
+      // معالجة صورة المنتج
       const imageFileInput = document.getElementById('biz-image-file');
       const imageUrlInput = document.getElementById('biz-image-url');
       let enteredUrl = imageUrlInput ? imageUrlInput.value.trim() : '';
-      if (enteredUrl) {
-        enteredUrl = this.normalizeImageUrl(enteredUrl);
-      }
+      if (enteredUrl) enteredUrl = this.normalizeImageUrl(enteredUrl);
       let imageUrl = '';
 
       if (imageFileInput && imageFileInput.files && imageFileInput.files[0]) {
@@ -683,58 +1027,104 @@ const Businesses = {
         imageUrl = this.existingImageUrl;
       } else if (existingId) {
         const old = await Database.getBusinessById(existingId);
-        if (old && old.productImage) {
-          imageUrl = old.productImage;
-        }
+        if (old && old.productImage) imageUrl = old.productImage;
       }
-
-      // التأكد التام من أن imageUrl نصي وليس undefined أو null لتجنب أي خطأ في Firebase
       imageUrl = (typeof imageUrl === 'string') ? imageUrl.trim() : '';
 
-      const additionalCostsList = this.getAdditionalCostsList();
-      const totalAdditionalCost = parseFloat(document.getElementById('biz-additional-cost').value) || 0;
-      const adCostVal = parseFloat(document.getElementById('biz-ad-cost').value) || 0;
+      const enableAds = document.getElementById('biz-enable-ads').checked;
+      const cards = document.querySelectorAll('#biz-products-container .product-slot-card');
+      const adShareMode = (enableAds && cards.length > 1)
+        ? (document.querySelector('input[name="biz-ad-share-mode"]:checked')?.value || 'shared')
+        : 'shared';
 
+      // تجميع بيانات كل منتج منفصلاً
+      const products = Array.from(cards).map((card, idx) => {
+        const pid = card.dataset.productId || `prod_${idx + 1}`;
+        const name = card.querySelector('.prod-name').value.trim();
+        const pUnits = parseInt(card.querySelector('.prod-total-units').value, 10) || 0;
+        const currency = card.querySelector('.prod-currency').value;
+        const costInLYD = parseFloat(card.querySelector('.prod-cost-lyd').value) || 0;
+        const costInUSD = parseFloat(card.querySelector('.prod-cost-usd').value) || 0;
+        const exchangeRate = parseFloat(card.querySelector('.prod-exchange-rate').value) || 1;
+        const shippingType = card.querySelector('.prod-shipping-type').value;
+        const shippingCurrency = card.querySelector('.prod-shipping-currency').value;
+        const shippingSeaVolume = parseFloat(card.querySelector('.prod-shipping-sea-volume').value) || 0;
+        const shippingSeaRate = parseFloat(card.querySelector('.prod-shipping-sea-rate').value) || 0;
+        const shippingAirWeight = parseFloat(card.querySelector('.prod-shipping-air-weight').value) || 0;
+        const shippingAirRate = parseFloat(card.querySelector('.prod-shipping-air-rate').value) || 0;
+        const shippingExchangeRate = parseFloat(card.querySelector('.prod-shipping-exchange-rate').value) || 1;
+        const shippingCost = parseFloat(card.querySelector('.prod-shipping-cost').value) || 0;
+        const additionalCosts = this.getCardAdditionalCostsList(card);
+        const additionalCost = parseFloat(card.querySelector('.prod-additional-cost').value) || 0;
+
+        const breakdown = Calculations.calculateTotalInitialCost({
+          currency, costInLYD, costInUSD, exchangeRate, shippingCost, customsCost: 0, additionalCost
+        });
+        const pUnitCost = Calculations.calculateUnitCost(breakdown.totalCostLYD, pUnits);
+
+        let pAdCost = 0;
+        if (enableAds && adShareMode === 'separate') {
+          const sepInp = document.querySelector(`.prod-separate-ad-input[data-product-id="${pid}"]`);
+          pAdCost = sepInp ? (parseFloat(sepInp.value) || 0) : (parseFloat(card.dataset.adCost) || 0);
+        }
+
+        return {
+          id: pid,
+          name,
+          totalUnits: pUnits,
+          currency,
+          costInLYD,
+          costInUSD,
+          exchangeRate,
+          shippingType,
+          shippingCurrency,
+          shippingSeaVolume,
+          shippingSeaRate,
+          shippingAirWeight,
+          shippingAirRate,
+          shippingExchangeRate,
+          shippingCost,
+          additionalCosts,
+          additionalCost,
+          totalCostLYD: breakdown.totalCostLYD,
+          unitCost: pUnitCost,
+          adCost: pAdCost
+        };
+      });
+
+      const totalAdCost = enableAds
+        ? (adShareMode === 'separate'
+            ? products.reduce((s, p) => s + (p.adCost || 0), 0)
+            : (parseFloat(document.getElementById('biz-ad-cost').value) || 0))
+        : 0;
+
+      const firstProd = products[0] || {};
       const businessData = {
         name: document.getElementById('biz-name-input').value.trim(),
-        productName: document.getElementById('biz-product-name').value.trim(),
+        productName: products.map(p => p.name).filter(Boolean).join(' + '),
+        products,
         purchaseLocation: document.getElementById('biz-location').value,
         purchaseDate: document.getElementById('biz-purchase-date').value,
-        totalUnits: parseInt(document.getElementById('biz-total-units').value, 10) || 0,
+        totalUnits,
         description: document.getElementById('biz-description').value.trim(),
         productImage: imageUrl,
 
-        // 1. تكلفة الشراء
-        currency: document.getElementById('biz-currency').value,
-        costInLYD: parseFloat(document.getElementById('biz-cost-lyd').value) || 0,
-        costInUSD: parseFloat(document.getElementById('biz-cost-usd').value) || 0,
-        exchangeRate: parseFloat(document.getElementById('biz-exchange-rate').value) || 1,
-
-        // 2. تكاليف الشحن
-        shippingType: document.getElementById('biz-shipping-type').value,
-        shippingCurrency: document.getElementById('biz-shipping-currency').value,
-        shippingSeaVolume: parseFloat(document.getElementById('biz-shipping-sea-volume').value) || 0,
-        shippingSeaRate: parseFloat(document.getElementById('biz-shipping-sea-rate').value) || 0,
-        shippingAirWeight: parseFloat(document.getElementById('biz-shipping-air-weight').value) || 0,
-        shippingAirRate: parseFloat(document.getElementById('biz-shipping-air-rate').value) || 0,
-        shippingExchangeRate: parseFloat(document.getElementById('biz-shipping-exchange-rate').value) || 1,
-        shippingCost: parseFloat(document.getElementById('biz-shipping-cost').value) || 0,
-
-        // 3. الجمارك (أزيلت بناء على الطلب)
+        // حقول توافقية على مستوى البزنس
+        currency: firstProd.currency || 'LYD',
+        costInLYD: costBreakdown.baseInventoryCostLYD,
+        costInUSD: firstProd.costInUSD || 0,
+        exchangeRate: firstProd.exchangeRate || 1,
+        shippingCost: costBreakdown.shippingCost,
         customsCost: 0,
-
-        // 4. التكاليف الإضافية
-        additionalCosts: additionalCostsList,
-        additionalCost: totalAdditionalCost,
-
-        // رأس المال الإجمالي وتكلفة القطعة
+        additionalCost: costBreakdown.additionalCost,
         totalCostLYD: costBreakdown.totalCostLYD,
-        unitCost: unitCost,
+        unitCost,
 
-        // 5. الإعلانات الممولة
-        enableAds: document.getElementById('biz-enable-ads').checked,
-        adCost: adCostVal,
-        adBudget: adCostVal,
+        // الإعلانات الممولة
+        enableAds,
+        adShareMode,
+        adCost: Number(totalAdCost.toFixed(2)),
+        adBudget: Number(totalAdCost.toFixed(2)),
         adCurrency: 'LYD',
         adSpent: 0
       };

@@ -188,54 +188,20 @@ const App = {
     const expForm = document.getElementById('expense-form');
     if (expForm) expForm.addEventListener('submit', (e) => Expenses.handleSaveExpense(e));
 
-    // أحداث حقول البزنس الحية وتكاليف الشحن والتكاليف الإضافية
-    const liveFields = [
-      'biz-currency', 'biz-cost-lyd', 'biz-cost-usd', 'biz-exchange-rate',
-      'biz-shipping-cost', 'biz-total-units'
-    ];
-    liveFields.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', () => Businesses.updateLiveCostSummary());
-        el.addEventListener('change', () => Businesses.updateLiveCostSummary());
-      }
-    });
-
-    const bizCurrency = document.getElementById('biz-currency');
-    if (bizCurrency) {
-      bizCurrency.addEventListener('change', () => Businesses.toggleCurrencyInputs());
+    // زر إضافة منتج جديد داخل البزنس
+    const addProdSlotBtn = document.getElementById('btn-add-product-slot');
+    if (addProdSlotBtn) {
+      addProdSlotBtn.addEventListener('click', () => Businesses.addProductSlot());
     }
 
-    // تبديل وحسابات الشحن
-    const shipType = document.getElementById('biz-shipping-type');
-    if (shipType) shipType.addEventListener('change', () => Businesses.toggleShippingInputs());
-
-    const shipCurr = document.getElementById('biz-shipping-currency');
-    if (shipCurr) shipCurr.addEventListener('change', () => Businesses.toggleShippingInputs());
-
-    const shipCalcFields = [
-      'biz-shipping-sea-volume', 'biz-shipping-sea-rate',
-      'biz-shipping-air-weight', 'biz-shipping-air-rate',
-      'biz-shipping-exchange-rate'
-    ];
-    shipCalcFields.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', () => Businesses.calculateShipping());
-        el.addEventListener('change', () => Businesses.calculateShipping());
-      }
-    });
-
-    // زر إضافة تكلفة إضافية
-    const addExtraBtn = document.getElementById('btn-add-additional-cost');
-    if (addExtraBtn) {
-      addExtraBtn.addEventListener('click', () => Businesses.addAdditionalCostRow());
-    }
-
+    // أحداث الإعلانات الممولة (تفعيل + خيار المشاركة بين المنتجات)
     const enableAds = document.getElementById('biz-enable-ads');
     if (enableAds) {
       enableAds.addEventListener('change', () => Businesses.toggleAdsFields());
     }
+    document.querySelectorAll('input[name="biz-ad-share-mode"]').forEach(radio => {
+      radio.addEventListener('change', () => Businesses.toggleAdsFields());
+    });
 
     // أحداث صورة المنتج (رفع من الجهاز أو إدخال رابط أو إزالة الصورة)
     const bizImageFile = document.getElementById('biz-image-file');
@@ -298,7 +264,10 @@ const App = {
 
     // أحداث نموذج البيع الحي
     const saleBizSelect = document.getElementById('sale-business-select');
-    if (saleBizSelect) saleBizSelect.addEventListener('change', () => Sales.onBusinessOrQuantityChange());
+    if (saleBizSelect) saleBizSelect.addEventListener('change', () => Sales.onBusinessChange());
+
+    const saleProdSelect = document.getElementById('sale-product-select');
+    if (saleProdSelect) saleProdSelect.addEventListener('change', () => Sales.onBusinessOrQuantityChange());
 
     const saleQty = document.getElementById('sale-quantity');
     if (saleQty) saleQty.addEventListener('input', () => Sales.onBusinessOrQuantityChange());
@@ -313,6 +282,9 @@ const App = {
     if (salePaid) salePaid.addEventListener('input', () => { salePaid.dataset.manual = 'true'; });
 
     // أحداث المصروفات
+    const expBizSelect = document.getElementById('expense-business-select');
+    if (expBizSelect) expBizSelect.addEventListener('change', () => Expenses.onBusinessChange());
+
     const expCurrency = document.getElementById('expense-currency');
     if (expCurrency) expCurrency.addEventListener('change', () => Expenses.toggleCurrency());
 
@@ -682,45 +654,65 @@ window.App = App;
   }
 
   let deferredPrompt = null;
-  const installBtn = document.getElementById('pwa-install-btn');
-  if (!installBtn) return;
+  const installBtns = [
+    document.getElementById('pwa-install-btn'),
+    document.getElementById('pwa-topbar-install-btn')
+  ].filter(Boolean);
+
+  if (installBtns.length === 0) return;
+
+  const setInstallBtnsVisible = (visible) => {
+    installBtns.forEach(btn => {
+      btn.style.display = visible ? 'inline-flex' : 'none';
+    });
+  };
 
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  const isIOS = (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !window.MSStream;
+  const isAndroid = /Android/i.test(navigator.userAgent);
 
-  if (!isStandalone && isIOS) {
-    installBtn.style.display = 'inline-flex';
+  if (!isStandalone && (isIOS || isAndroid)) {
+    setInstallBtnsVisible(true);
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
     if (!isStandalone) {
-      installBtn.style.display = 'inline-flex';
+      setInstallBtnsVisible(true);
     }
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    installBtn.style.display = 'none';
+    setInstallBtnsVisible(false);
   });
 
-  installBtn.addEventListener('click', async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === 'accepted') {
-        installBtn.style.display = 'none';
-      }
-      deferredPrompt = null;
-    } else if (isIOS) {
-      const iosModalEl = document.getElementById('ios-pwa-modal');
-      if (iosModalEl && window.bootstrap) {
-        const modal = new bootstrap.Modal(iosModalEl);
-        modal.show();
+  installBtns.forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+          setInstallBtnsVisible(false);
+        }
+        deferredPrompt = null;
+      } else if (isIOS) {
+        const iosModalEl = document.getElementById('ios-pwa-modal');
+        if (iosModalEl && window.bootstrap) {
+          bootstrap.Modal.getOrCreateInstance(iosModalEl).show();
+        } else {
+          alert('لتثبيت التطبيق على iOS: اضغط على زر المشاركة (Share) ثم اختر "إضافة إلى الشاشة الرئيسية" (Add to Home Screen).');
+        }
       } else {
-        alert('لتثبيت التطبيق على iOS: اضغط على زر المشاركة (Share) ثم اختر "إضافة إلى الشاشة الرئيسية" (Add to Home Screen).');
+        const androidModalEl = document.getElementById('android-pwa-modal');
+        if (androidModalEl && window.bootstrap) {
+          bootstrap.Modal.getOrCreateInstance(androidModalEl).show();
+        } else {
+          alert('لتثبيت التطبيق على أندرويد: افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".');
+        }
       }
-    }
+    });
   });
 })();

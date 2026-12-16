@@ -61,10 +61,11 @@ const Expenses = {
         const amt = parseFloat(e.amount) || 0;
         const amtLYD = e.currency === 'USD' ? amt * rate : amt;
 
+        const prodBadge = e.productName ? `<small class="d-block text-purple">${e.productName}</small>` : '';
         return `
           <tr>
             <td><small class="text-muted">${e.date}</small></td>
-            <td class="fw-bold">${biz.name}</td>
+            <td class="fw-bold">${biz.name}${prodBadge}</td>
             <td><span class="badge ${catInfo.badge}">${catInfo.label}</span></td>
             <td>${e.description || '-'}</td>
             <td>${amt} ${e.currency} ${e.currency === 'USD' ? `<small class="text-muted d-block">(صرف: ${rate})</small>` : ''}</td>
@@ -103,8 +104,34 @@ const Expenses = {
     document.getElementById('expense-currency').value = 'LYD';
     document.getElementById('expense-usd-rate-group').style.display = 'none';
 
+    await this.onBusinessChange();
+
     const modal = new bootstrap.Modal(modalEl);
     modal.show();
+  },
+
+  async onBusinessChange() {
+    const bId = document.getElementById('expense-business-select').value;
+    const wrapper = document.getElementById('expense-product-wrapper');
+    const select = document.getElementById('expense-product-select');
+    if (!wrapper || !select) return;
+
+    if (!bId) {
+      wrapper.style.display = 'none';
+      select.innerHTML = '';
+      return;
+    }
+
+    const biz = await Database.getBusinessById(bId);
+    const products = biz ? Calculations.getBusinessProducts(biz) : [];
+    if (products.length > 1) {
+      select.innerHTML = '<option value="">مشترك / عام للبزنس ككل</option>' +
+        products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      wrapper.style.display = 'block';
+    } else {
+      select.innerHTML = '';
+      wrapper.style.display = 'none';
+    }
   },
 
   toggleCurrency() {
@@ -134,8 +161,16 @@ const Expenses = {
     submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> جارِ الحفظ...';
 
     try {
+      const prodSelect = document.getElementById('expense-product-select');
+      const productId = prodSelect ? prodSelect.value : '';
+      const productName = (prodSelect && productId && prodSelect.selectedIndex >= 0)
+        ? prodSelect.options[prodSelect.selectedIndex].textContent
+        : '';
+
       await Database.addExpense({
         businessId,
+        productId,
+        productName,
         category,
         amount,
         currency,

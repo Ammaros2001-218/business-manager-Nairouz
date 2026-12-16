@@ -22,8 +22,10 @@ const Archive = {
 
       let filtered = closedList.filter(b => {
         if (!searchTerm) return true;
+        const prodMatch = Array.isArray(b.products) && b.products.some(p => p.name && p.name.toLowerCase().includes(searchTerm));
         return (b.name && b.name.toLowerCase().includes(searchTerm)) ||
-               (b.productName && b.productName.toLowerCase().includes(searchTerm));
+               (b.productName && b.productName.toLowerCase().includes(searchTerm)) ||
+               prodMatch;
       });
 
       // الفرز

@@ -41,7 +41,9 @@ const Sales = {
 
       tableBody.innerHTML = filteredSales.map(s => {
         const biz = bizMap[s.businessId] || { name: 'بزنس محذوف', unitCost: 0 };
-        const calc = Calculations.calculateSaleItem(s, biz.unitCost || 0);
+        const sUnitCost = bizMap[s.businessId] ? Calculations.getSaleUnitCost(biz, s) : 0;
+        const calc = Calculations.calculateSaleItem(s, sUnitCost);
+        const prodBadge = s.productName ? `<small class="d-block text-purple">${s.productName}</small>` : '';
 
         const statusBadge = s.paymentStatus === 'unpaid'
           ? '<span class="badge bg-danger-soft text-danger">غير مدفوع</span>'
@@ -52,7 +54,7 @@ const Sales = {
         return `
           <tr>
             <td><small class="text-muted">${s.date}</small></td>
-            <td class="fw-bold">${biz.name}</td>
+            <td class="fw-bold">${biz.name}${prodBadge}</td>
             <td><span class="badge bg-pink-soft text-pink">${s.quantity} قطع</span></td>
             <td>${Calculations.formatCurrency(s.unitPrice)}</td>
             <td>${Calculations.formatCurrency(s.discount || 0)}</td>
@@ -98,10 +100,36 @@ const Sales = {
     document.getElementById('sale-discount').value = 0;
     document.getElementById('sale-expense').value = 0;
 
-    this.onBusinessOrQuantityChange();
+    await this.onBusinessChange();
 
     const modal = new bootstrap.Modal(modalEl);
     modal.show();
+  },
+
+  /**
+   * تحديث قائمة المنتجات عند تغيير البزنس المختار
+   */
+  async onBusinessChange() {
+    const bId = document.getElementById('sale-business-select').value;
+    const prodWrapper = document.getElementById('sale-product-wrapper');
+    const prodSelect = document.getElementById('sale-product-select');
+
+    if (!bId) {
+      if (prodWrapper) prodWrapper.style.display = 'none';
+      if (prodSelect) prodSelect.innerHTML = '';
+      this.onBusinessOrQuantityChange();
+      return;
+    }
+
+    const biz = await Database.getBusinessById(bId);
+    const products = biz ? Calculations.getBusinessProducts(biz) : [];
+
+    if (prodSelect && prodWrapper) {
+      prodSelect.innerHTML = products.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+      prodWrapper.style.display = products.length > 1 ? 'block' : 'none';
+    }
+
+    this.onBusinessOrQuantityChange();
   },
 
   /**
@@ -123,17 +151,21 @@ const Sales = {
 
     const sales = await Database.getAllSales(bId);
     const summary = Calculations.calculateBusinessSummary(biz, sales, []);
-    const availableStock = summary.remainingUnits;
+    const prodSelect = document.getElementById('sale-product-select');
+    const selectedProdId = prodSelect ? prodSelect.value : '';
+    const prodSummary = summary.productSummaries.find(ps => ps.id === selectedProdId) || summary.productSummaries[0];
+    const availableStock = prodSummary ? prodSummary.remainingUnits : summary.remainingUnits;
+    const prodLabel = prodSummary && summary.isMultiProduct ? ` لـ "${prodSummary.name}"` : '';
 
     const qtyInput = document.getElementById('sale-quantity');
     const enteredQty = parseInt(qtyInput.value, 10) || 0;
 
     const hintEl = document.getElementById('sale-available-stock-hint');
-    hintEl.textContent = `(المتوفر بالمخزون: ${availableStock} قطعة)`;
+    hintEl.textContent = `(المتوفر بالمخزون${prodLabel}: ${availableStock} قطعة)`;
 
     if (enteredQty > availableStock) {
       stockAlert.style.display = 'block';
-      stockAlert.textContent = `تنبيه: الكمية المدخلة (${enteredQty}) أكبر من المخزون المتوفر (${availableStock} قطعة)!`;
+      stockAlert.textContent = `تنبيه: الكمية المدخلة (${enteredQty}) أكبر من المخزون المتوفر${prodLabel} (${availableStock} قطعة)!`;
       submitBtn.disabled = true;
     } else {
       stockAlert.style.display = 'none';
@@ -180,9 +212,13 @@ const Sales = {
     const biz = await Database.getBusinessById(businessId);
     const existingSales = await Database.getAllSales(businessId);
     const summary = Calculations.calculateBusinessSummary(biz, existingSales, []);
+    const prodSelect = document.getElementById('sale-product-select');
+    const selectedProdId = prodSelect ? prodSelect.value : '';
+    const prodSummary = summary.productSummaries.find(ps => ps.id === selectedProdId) || summary.productSummaries[0];
+    const availableStock = prodSummary ? prodSummary.remainingUnits : summary.remainingUnits;
 
-    if (qty > summary.remainingUnits) {
-      App.showToast(`عذراً، المخزون المتوفر (${summary.remainingUnits}) لا يكفي للكمية المطلوبة (${qty})`, 'error');
+    if (qty > availableStock) {
+      App.showToast(`عذراً، المخزون المتوفر (${availableStock}) لا يكفي للكمية المطلوبة (${qty})`, 'error');
       return;
     }
 
@@ -193,6 +229,8 @@ const Sales = {
     try {
       await Database.addSale({
         businessId,
+        productId: prodSummary ? prodSummary.id : 'default',
+        productName: prodSummary ? prodSummary.name : (biz.productName || ''),
         quantity: qty,
         unitPrice,
         discount,

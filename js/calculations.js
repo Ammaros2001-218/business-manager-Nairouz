@@ -80,27 +80,75 @@ const Calculations = {
   },
 
   /**
-   * حساب الإحصائيات الشاملة لبزنس واحد:
-   * @param {Object} business بيانات البزنس
-   * @param {Array} sales قائمة مبيعات البزنس
-   * @param {Array} expenses قائمة مصروفات البزنس
+   * إرجاع قائمة المنتجات داخل البزنس (يدعم البزنسات القديمة ذات المنتج الواحد والجديدة متعددة المنتجات)
    */
-  calculateBusinessSummary(business, sales = [], expenses = []) {
+  getBusinessProducts(business) {
+    if (!business) return [];
+    if (Array.isArray(business.products) && business.products.length > 0) {
+      return business.products.map((p, idx) => {
+        const totalUnits = parseInt(p.totalUnits, 10) || 0;
+        const unitCost = parseFloat(p.unitCost) || 0;
+        const totalCostLYD = parseFloat(p.totalCostLYD) || (unitCost * totalUnits);
+        return {
+          ...p,
+          id: p.id || `prod_${idx + 1}`,
+          name: p.name || `منتج ${idx + 1}`,
+          totalUnits,
+          unitCost,
+          totalCostLYD,
+          adCost: parseFloat(p.adCost) || 0
+        };
+      });
+    }
+
     const totalUnits = parseInt(business.totalUnits, 10) || 0;
     const unitCost = parseFloat(business.unitCost) || 0;
     const totalCostLYD = parseFloat(business.totalCostLYD) || (unitCost * totalUnits);
+    return [{
+      id: 'default',
+      name: business.productName || 'المنتج الرئيسي',
+      totalUnits,
+      unitCost,
+      totalCostLYD,
+      adCost: parseFloat(business.adCost !== undefined ? business.adCost : business.adBudget) || 0
+    }];
+  },
 
-    // حساب كميات المبيعات والمبالغ
+  /**
+   * الحصول على تكلفة القطعة الواحدة لعملية بيع محددة داخل البزنس
+   */
+  getSaleUnitCost(business, sale) {
+    if (!business) return 0;
+    const products = this.getBusinessProducts(business);
+    if (products.length === 0) return parseFloat(business.unitCost) || 0;
+    if (sale && sale.productId) {
+      const found = products.find(p => p.id === sale.productId);
+      if (found) return parseFloat(found.unitCost) || 0;
+    }
+    if (sale && sale.productName) {
+      const foundByName = products.find(p => p.name === sale.productName);
+      if (foundByName) return parseFloat(foundByName.unitCost) || 0;
+    }
+    return parseFloat(products[0].unitCost) || 0;
+  },
+
+  /**
+   * حساب ملخص منتج واحد داخل البزنس
+   */
+  calculateProductSummary(product, productSales = [], productExpenses = []) {
+    const totalUnits = parseInt(product.totalUnits, 10) || 0;
+    const unitCost = parseFloat(product.unitCost) || 0;
+    const totalCostLYD = parseFloat(product.totalCostLYD) || (unitCost * totalUnits);
+
     let soldUnits = 0;
-    let totalSalesRevenue = 0; // صافي المبيعات
-    let totalCollectedSales = 0; // المبالغ المحصلة فعلاً
-    let totalSalesExpenses = 0; // مصاريف مرتبطة بعمليات البيع المباشرة
-    let totalSalesCogs = 0; // تكلفة البضاعة المباعة
+    let totalSalesRevenue = 0;
+    let totalCollectedSales = 0;
+    let totalSalesExpenses = 0;
+    let totalSalesCogs = 0;
 
-    sales.forEach(sale => {
+    productSales.forEach(sale => {
       const q = parseInt(sale.quantity, 10) || 0;
       soldUnits += q;
-
       const calc = this.calculateSaleItem(sale, unitCost);
       totalSalesRevenue += calc.netTotal;
       totalCollectedSales += calc.paidAmount;
@@ -112,35 +160,27 @@ const Calculations = {
     const remainingStockValue = Number((remainingUnits * unitCost).toFixed(2));
     const totalReceivable = Math.max(0, totalSalesRevenue - totalCollectedSales);
 
-    // حساب المصروفات العامة (إعلانات، تغليف، شحن، أخرى...)
     let generalExpensesTotal = 0;
     let adExpensesTotal = 0;
-
-    expenses.forEach(exp => {
+    productExpenses.forEach(exp => {
       const amt = parseFloat(exp.amount) || 0;
-      // إذا كان المصروف بالدولار وتم توفير سعر الصرف
       const rate = parseFloat(exp.exchangeRate) || 1;
       const amtLYD = exp.currency === 'USD' ? amt * rate : amt;
-
       generalExpensesTotal += amtLYD;
       if (exp.category === 'ads' || exp.type === 'ads') {
         adExpensesTotal += amtLYD;
       }
     });
 
-    // إجمالي المصروفات تشمل المصروفات العامة + المصروفات المرتبطة بالمبيعات
     const totalExpenses = generalExpensesTotal + totalSalesExpenses;
-
-    // صافي الربح = إجمالي صافي المبيعات - تكلفة البضاعة المباعة - المصروفات الإضافية
     const netProfitOrLoss = totalSalesRevenue - totalSalesCogs - totalExpenses;
-
-    // نسبة الربح = (صافي الربح ÷ صافي المبيعات) * 100
-    let profitMarginPercentage = 0;
-    if (totalSalesRevenue > 0) {
-      profitMarginPercentage = Number(((netProfitOrLoss / totalSalesRevenue) * 100).toFixed(2));
-    }
+    const profitMarginPercentage = totalSalesRevenue > 0
+      ? Number(((netProfitOrLoss / totalSalesRevenue) * 100).toFixed(2))
+      : 0;
 
     return {
+      id: product.id,
+      name: product.name,
       totalUnits,
       soldUnits,
       remainingUnits,
@@ -157,7 +197,124 @@ const Calculations = {
       cogs: Number(totalSalesCogs.toFixed(2)),
       netProfitOrLoss: Number(netProfitOrLoss.toFixed(2)),
       profitMarginPercentage,
-      isProfit: netProfitOrLoss >= 0
+      isProfit: netProfitOrLoss >= 0,
+      adCost: Number((parseFloat(product.adCost) || 0).toFixed(2))
+    };
+  },
+
+  /**
+   * حساب الإحصائيات الشاملة لبزنس واحد (يدعم منتج واحد أو عدة منتجات):
+   * @param {Object} business بيانات البزنس
+   * @param {Array} sales قائمة مبيعات البزنس
+   * @param {Array} expenses قائمة مصروفات البزنس
+   */
+  calculateBusinessSummary(business, sales = [], expenses = []) {
+    const products = this.getBusinessProducts(business);
+    const defaultProdId = products.length > 0 ? products[0].id : 'default';
+
+    // تجميع المبيعات والمصروفات الخاصة بكل منتج
+    const salesByProduct = {};
+    const expensesByProduct = {};
+    products.forEach(p => {
+      salesByProduct[p.id] = [];
+      expensesByProduct[p.id] = [];
+    });
+
+    sales.forEach(sale => {
+      let pid = sale.productId;
+      if (!pid || !salesByProduct[pid]) {
+        const byName = sale.productName ? products.find(p => p.name === sale.productName) : null;
+        pid = byName ? byName.id : defaultProdId;
+      }
+      if (!salesByProduct[pid]) salesByProduct[pid] = [];
+      salesByProduct[pid].push(sale);
+    });
+
+    expenses.forEach(exp => {
+      if (exp.productId && expensesByProduct[exp.productId]) {
+        expensesByProduct[exp.productId].push(exp);
+      }
+    });
+
+    const productSummaries = products.map(p =>
+      this.calculateProductSummary(p, salesByProduct[p.id] || [], expensesByProduct[p.id] || [])
+    );
+
+    const totalUnits = productSummaries.reduce((sum, p) => sum + p.totalUnits, 0);
+    const soldUnits = productSummaries.reduce((sum, p) => sum + p.soldUnits, 0);
+    const remainingUnits = productSummaries.reduce((sum, p) => sum + p.remainingUnits, 0);
+    const totalCostLYD = productSummaries.reduce((sum, p) => sum + p.totalCostLYD, 0);
+    const remainingStockValue = productSummaries.reduce((sum, p) => sum + p.remainingStockValue, 0);
+    const unitCost = totalUnits > 0 ? Number((totalCostLYD / totalUnits).toFixed(3)) : 0;
+
+    let totalSalesRevenue = 0;
+    let totalCollectedSales = 0;
+    let totalSalesExpenses = 0;
+    let totalSalesCogs = 0;
+
+    sales.forEach(sale => {
+      const sUnitCost = this.getSaleUnitCost(business, sale);
+      const calc = this.calculateSaleItem(sale, sUnitCost);
+      totalSalesRevenue += calc.netTotal;
+      totalCollectedSales += calc.paidAmount;
+      totalSalesExpenses += calc.saleExpense;
+      totalSalesCogs += calc.cogs;
+    });
+
+    const totalReceivable = Math.max(0, totalSalesRevenue - totalCollectedSales);
+
+    // حساب المصروفات العامة (إعلانات، تغليف، شحن، أخرى...)
+    let generalExpensesTotal = 0;
+    let adExpensesTotal = 0;
+
+    expenses.forEach(exp => {
+      const amt = parseFloat(exp.amount) || 0;
+      const rate = parseFloat(exp.exchangeRate) || 1;
+      const amtLYD = exp.currency === 'USD' ? amt * rate : amt;
+
+      generalExpensesTotal += amtLYD;
+      if (exp.category === 'ads' || exp.type === 'ads') {
+        adExpensesTotal += amtLYD;
+      }
+    });
+
+    const totalExpenses = generalExpensesTotal + totalSalesExpenses;
+    const netProfitOrLoss = totalSalesRevenue - totalSalesCogs - totalExpenses;
+
+    let profitMarginPercentage = 0;
+    if (totalSalesRevenue > 0) {
+      profitMarginPercentage = Number(((netProfitOrLoss / totalSalesRevenue) * 100).toFixed(2));
+    }
+
+    const adShareMode = business.adShareMode === 'separate' && products.length > 1 ? 'separate' : 'shared';
+    const totalAdBudget = business.enableAds
+      ? (adShareMode === 'separate'
+          ? productSummaries.reduce((sum, p) => sum + p.adCost, 0)
+          : (parseFloat(business.adCost !== undefined ? business.adCost : business.adBudget) || 0))
+      : 0;
+
+    return {
+      totalUnits,
+      soldUnits,
+      remainingUnits,
+      unitCost: Number(unitCost.toFixed(3)),
+      totalCostLYD: Number(totalCostLYD.toFixed(2)),
+      remainingStockValue: Number(remainingStockValue.toFixed(2)),
+      totalSalesRevenue: Number(totalSalesRevenue.toFixed(2)),
+      totalCollectedSales: Number(totalCollectedSales.toFixed(2)),
+      totalReceivable: Number(totalReceivable.toFixed(2)),
+      totalSalesExpenses: Number(totalSalesExpenses.toFixed(2)),
+      generalExpensesTotal: Number(generalExpensesTotal.toFixed(2)),
+      adExpensesTotal: Number(adExpensesTotal.toFixed(2)),
+      totalExpenses: Number(totalExpenses.toFixed(2)),
+      cogs: Number(totalSalesCogs.toFixed(2)),
+      netProfitOrLoss: Number(netProfitOrLoss.toFixed(2)),
+      profitMarginPercentage,
+      isProfit: netProfitOrLoss >= 0,
+      isMultiProduct: products.length > 1,
+      adShareMode,
+      totalAdBudget: Number(totalAdBudget.toFixed(2)),
+      productSummaries
     };
   },
 
