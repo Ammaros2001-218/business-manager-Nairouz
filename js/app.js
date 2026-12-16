@@ -194,45 +194,6 @@ const App = {
       addProdSlotBtn.addEventListener('click', () => Businesses.addProductSlot());
     }
 
-    // تبديل طريقة إدخال التكلفة (كل منتج منفصل أو تكلفة كلية واحدة)
-    document.querySelectorAll('input[name="biz-cost-mode"]').forEach(radio => {
-      radio.addEventListener('change', () => Businesses.toggleCostMode());
-    });
-
-    const totalCurr = document.getElementById('biz-total-currency');
-    if (totalCurr) totalCurr.addEventListener('change', () => Businesses.toggleTotalCurrencyInputs());
-
-    const totalShipType = document.getElementById('biz-total-shipping-type');
-    if (totalShipType) totalShipType.addEventListener('change', () => Businesses.toggleTotalShippingInputs());
-
-    const totalShipCurr = document.getElementById('biz-total-shipping-currency');
-    if (totalShipCurr) totalShipCurr.addEventListener('change', () => Businesses.toggleTotalShippingInputs());
-
-    [
-      'biz-total-shipping-sea-volume', 'biz-total-shipping-sea-rate',
-      'biz-total-shipping-air-weight', 'biz-total-shipping-air-rate',
-      'biz-total-shipping-exchange-rate'
-    ].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', () => Businesses.calculateTotalShipping());
-        el.addEventListener('change', () => Businesses.calculateTotalShipping());
-      }
-    });
-
-    ['biz-total-cost-lyd', 'biz-total-cost-usd', 'biz-total-exchange-rate', 'biz-total-shipping-cost'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', () => Businesses.updateLiveCostSummary());
-        el.addEventListener('change', () => Businesses.updateLiveCostSummary());
-      }
-    });
-
-    const addTotalExtraBtn = document.getElementById('btn-add-total-additional-cost');
-    if (addTotalExtraBtn) {
-      addTotalExtraBtn.addEventListener('click', () => Businesses.addTotalAdditionalCostRow());
-    }
-
     // أحداث الإعلانات الممولة (تفعيل + خيار المشاركة بين المنتجات)
     const enableAds = document.getElementById('biz-enable-ads');
     if (enableAds) {
