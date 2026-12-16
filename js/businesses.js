@@ -203,9 +203,21 @@ const Businesses = {
     document.getElementById('biz-details-total-units').textContent = `${summary.totalUnits} قطعة`;
     document.getElementById('biz-details-sold-units').textContent = `${summary.soldUnits} قطعة`;
     document.getElementById('biz-details-remaining-units').textContent = `${summary.remainingUnits} قطعة`;
-    document.getElementById('biz-details-unit-cost').textContent = summary.isMultiProduct
-      ? `${Calculations.formatCurrency(summary.unitCost)} (متوسط)`
-      : Calculations.formatCurrency(summary.unitCost);
+    const unitCostEl = document.getElementById('biz-details-unit-cost');
+    if (unitCostEl) {
+      if (summary.isMultiProduct && summary.productSummaries && summary.productSummaries.length > 1) {
+        unitCostEl.className = 'd-flex flex-column gap-1 mt-1';
+        unitCostEl.innerHTML = summary.productSummaries.map(ps => `
+          <div class="d-flex justify-content-between align-items-center bg-light rounded-2 px-2 py-1" style="font-size: 0.78rem;">
+            <span class="text-dark fw-semibold text-truncate">${ps.name}</span>
+            <strong class="text-purple text-nowrap ms-2">${Calculations.formatCurrency(ps.unitCost)}</strong>
+          </div>
+        `).join('');
+      } else {
+        unitCostEl.className = 'fw-bold fs-5 text-purple';
+        unitCostEl.textContent = Calculations.formatCurrency(summary.unitCost);
+      }
+    }
 
     document.getElementById('biz-details-invested').textContent = Calculations.formatCurrency(summary.totalCostLYD);
     document.getElementById('biz-details-sales').textContent = Calculations.formatCurrency(summary.totalSalesRevenue);
@@ -938,7 +950,8 @@ const Businesses = {
     let totalCostLYD = 0;
     let totalUnits = 0;
 
-    cards.forEach(card => {
+    const prodUnitSummaries = [];
+    cards.forEach((card, idx) => {
       const currency = card.querySelector('.prod-currency').value;
       const costInLYD = card.querySelector('.prod-cost-lyd').value;
       const costInUSD = card.querySelector('.prod-cost-usd').value;
@@ -946,6 +959,7 @@ const Businesses = {
       const shippingCost = card.querySelector('.prod-shipping-cost').value;
       const additionalCost = card.querySelector('.prod-additional-cost')?.value || 0;
       const units = parseInt(card.querySelector('.prod-total-units').value, 10) || 0;
+      const prodName = card.querySelector('.prod-name')?.value.trim() || `المنتج #${idx + 1}`;
 
       const usdHint = card.querySelector('.prod-usd-hint');
       if (usdHint && currency === 'USD') {
@@ -963,6 +977,8 @@ const Businesses = {
       if (cardTotalEl) cardTotalEl.textContent = Calculations.formatCurrency(breakdown.totalCostLYD);
       const cardUnitEl = card.querySelector('.prod-live-unit-cost');
       if (cardUnitEl) cardUnitEl.textContent = Calculations.formatCurrency(unitCost);
+
+      prodUnitSummaries.push({ name: prodName, unitCost });
 
       totalBase += breakdown.baseInventoryCostLYD;
       totalShipping += breakdown.shippingCost;
@@ -982,7 +998,19 @@ const Businesses = {
     const totalEl = document.getElementById('live-summary-total-cost');
     if (totalEl) totalEl.textContent = Calculations.formatCurrency(totalCostLYD);
     const unitEl = document.getElementById('live-summary-unit-cost');
-    if (unitEl) unitEl.textContent = Calculations.formatCurrency(avgUnitCost);
+    if (unitEl) {
+      if (prodUnitSummaries.length > 1) {
+        unitEl.className = 'd-flex flex-wrap gap-2 mt-1';
+        unitEl.innerHTML = prodUnitSummaries.map(p => `
+          <span class="badge bg-white text-dark border px-2 py-1" style="font-size: 0.82rem;">
+            ${p.name}: <strong class="text-success">${Calculations.formatCurrency(p.unitCost)}</strong>
+          </span>
+        `).join('');
+      } else {
+        unitEl.className = 'text-success fs-5';
+        unitEl.textContent = Calculations.formatCurrency(avgUnitCost);
+      }
+    }
     const unitsEl = document.getElementById('live-summary-units');
     if (unitsEl) unitsEl.textContent = `${totalUnits} قطعة`;
 
